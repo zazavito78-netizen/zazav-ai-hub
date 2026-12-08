@@ -1,0 +1,1519 @@
+<!DOCTYPE html>
+<html lang="it" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PineMap Studio — Projection Mapping Natalizio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            studio: {
+              bg: '#07090d',
+              panel: '#0f141c',
+              card: '#161d28',
+              border: '#242e3d',
+              accent: '#f59e0b',
+              pine: '#10b981',
+              crimson: '#ef4444',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Disabilita scroll/zoom accidentale durante il trascinamento dei vertici e il disegno touch */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #07090d;
+      color: #f3f4f6;
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: none;
+    }
+
+    /* Scrollbar sottile per i pannelli di controllo */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #0b0f15;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #273244;
+      border-radius: 9999px;
+    }
+
+    /* Sfondo a scacchiera scura opzionale per mostrare la trasparenza nera in anteprima */
+    .checker-dark {
+      background-image:
+        linear-gradient(45deg, #11161f 25%, transparent 25%),
+        linear-gradient(-45deg, #11161f 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #11161f 75%),
+        linear-gradient(-45deg, transparent 75%, #11161f 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+
+    /* Cursor personalizzato per i maniglioni di warping */
+    .warp-handle {
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="bg-studio-bg text-gray-100 flex flex-col h-dvh w-screen overflow-hidden">
+
+  <!-- BARRA SUPERIORE -->
+  <header id="topBar" class="z-30 flex items-center justify-between px-3 py-2 bg-studio-panel/95 border-b border-studio-border backdrop-blur-md shrink-0 gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500/20 via-amber-500/20 to-red-500/20 border border-amber-400/30 flex items-center justify-center shrink-0">
+        <!-- Icona pino stilizzata SVG -->
+        <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2L6.5 9.5H10L5 16h14l-5-6.5h3.5L12 2z" stroke-linejoin="round"/>
+          <path d="M12 16v6" stroke-linecap="round"/>
+          <circle cx="12" cy="5.5" r="1.2" fill="#fbbf24" stroke="none"/>
+        </svg>
+      </div>
+      <div class="truncate">
+        <div class="flex items-center gap-1.5">
+          <h1 class="text-sm font-bold tracking-tight text-white truncate">PineMap Studio</h1>
+          <span class="hidden sm:inline-block text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/25">MAPMAP WEB</span>
+        </div>
+        <p id="statusHint" class="text-[11px] text-gray-400 truncate">Trascina i vertici sul pino per mappare la luce</p>
+      </div>
+    </div>
+
+    <!-- Azioni rapide header -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="toggleHandlesBtn" title="Mostra/Nascondi vertici" class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-studio-card hover:bg-gray-800 border border-studio-border text-gray-200 flex items-center gap-1.5 transition active:scale-95">
+        <span id="handlesDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span class="hidden sm:inline">Vertici</span>
+      </button>
+
+      <button id="projectorModeBtn" title="Modalità Proiettore / Schermo Intero" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-gray-950 flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition active:scale-95">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Proiettore</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- PULSANTE FLUTTUANTE PER RIAPRIRE I CONTROLLI IN MODALITÀ PROIETTORE -->
+  <button id="exitProjectorFab" class="hidden fixed top-3 right-3 z-50 px-3 py-2 rounded-2xl bg-gray-900/80 hover:bg-gray-800 text-amber-300 border border-amber-400/40 backdrop-blur-md text-xs font-semibold shadow-2xl flex items-center gap-2 transition active:scale-95">
+    <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+    <span>Mostra Controlli</span>
+  </button>
+
+  <!-- AREA PRINCIPALE (STAGE DI PROIEZIONE + PANNELLO CONTROLLI) -->
+  <main id="workspace" class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden relative">
+
+    <!-- STAGE DI PROIEZIONE / ANTEPRIMA -->
+    <section id="stageContainer" class="relative flex-1 min-h-[46vh] lg:min-h-0 bg-black flex items-center justify-center overflow-hidden">
+      <!-- Sfondo di riferimento opzionale (es. sagoma pino di prova o buio puro per il proiettore) -->
+      <div id="stageBackdrop" class="absolute inset-0 pointer-events-none transition-opacity duration-300">
+        <!-- Sagoma pino di riferimento per allineamento -->
+        <svg id="pineGuideSvg" class="w-full h-full opacity-35" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <linearGradient id="pineGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#10b981" stop-opacity="0.35" />
+              <stop offset="100%" stop-color="#064e3b" stop-opacity="0.15" />
+            </linearGradient>
+          </defs>
+          <!-- Tronco -->
+          <rect x="465" y="790" width="70" height="135" rx="6" fill="#3f2817" opacity="0.55" />
+          <!-- Rami a strati di pino -->
+          <path d="M500 110 L370 300 L425 300 L315 475 L385 475 L265 655 L350 655 L220 815 L780 815 L650 655 L735 655 L615 475 L685 475 L575 300 L630 300 Z"
+                fill="url(#pineGrad)" stroke="#34d399" stroke-width="2.5" stroke-dasharray="10 6" />
+          <!-- Stella in cima -->
+          <polygon points="500,62 513,92 545,95 520,116 528,148 500,131 472,148 480,116 455,95 487,92"
+                   fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="4 4" />
+        </svg>
+      </div>
+
+      <!-- Canvas principale di proiezione (renders visual + black-background masking + warping + drawing) -->
+      <canvas id="projectionCanvas" class="w-full h-full block"></canvas>
+
+      <!-- Overlay SVG interattivo per i maniglioni di warping (triangolo / quadrilatero / poligono a 5 punti) -->
+      <svg id="warpOverlay" class="absolute inset-0 w-full h-full pointer-events-none z-20"></svg>
+
+      <!-- Badge informativo rapido in basso a sinistra sullo stage -->
+      <div id="stageHud" class="absolute bottom-2.5 left-2.5 z-20 flex flex-wrap items-center gap-1.5 pointer-events-none">
+        <span id="hudModeBadge" class="px-2 py-1 rounded-lg bg-black/75 border border-white/10 text-[11px] font-medium text-amber-300 backdrop-blur-sm">
+          Pino 5 Punti
+        </span>
+        <span id="hudVisualBadge" class="px-2 py-1 rounded-lg bg-black/75 border border-white/10 text-[11px] font-medium text-emerald-300 backdrop-blur-sm">
+          Neve &amp; Stelle
+        </span>
+        <span id="hudMaskBadge" class="px-2 py-1 rounded-lg bg-black/75 border border-white/10 text-[11px] font-medium text-gray-300 backdrop-blur-sm">
+          Sfondo Nero Attivo
+        </span>
+      </div>
+
+      <!-- Pulsante rapido Annulla tratto disegno se attivo -->
+      <div id="drawQuickBar" class="hidden absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1.5">
+        <button id="undoStrokeBtn" class="px-2.5 py-1.5 rounded-xl bg-gray-900/90 hover:bg-gray-800 border border-white/15 text-xs font-medium text-white backdrop-blur-md shadow-lg active:scale-95">
+          ↩ Annulla Tratto
+        </button>
+        <button id="clearDrawBtn" class="px-2.5 py-1.5 rounded-xl bg-red-950/90 hover:bg-red-900 border border-red-500/30 text-xs font-medium text-red-200 backdrop-blur-md shadow-lg active:scale-95">
+          🗑 Pulisci Disegno
+        </button>
+      </div>
+    </section>
+
+    <!-- PANNELLO DI CONTROLLO (BOTTOM SHEET SU MOBILE, SIDEBAR SU DESKTOP) -->
+    <aside id="controlPanel" class="w-full lg:w-[390px] xl:w-[420px] h-[54vh] lg:h-full bg-studio-panel border-t lg:border-t-0 lg:border-l border-studio-border flex flex-col shrink-0 z-20">
+
+      <!-- Navigazione a Schede (Tab) -->
+      <nav class="grid grid-cols-4 gap-1 p-1.5 bg-black/40 border-b border-studio-border shrink-0">
+        <button data-tab="warp" class="tab-btn py-2 px-1 rounded-xl text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 transition bg-studio-card text-amber-300 border border-amber-400/30">
+          <span>📐</span>
+          <span>Mappa</span>
+        </button>
+        <button data-tab="visuals" class="tab-btn py-2 px-1 rounded-xl text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 transition text-gray-400 hover:text-gray-200 hover:bg-white/5">
+          <span>🎄</span>
+          <span>Effetti</span>
+        </button>
+        <button data-tab="draw" class="tab-btn py-2 px-1 rounded-xl text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 transition text-gray-400 hover:text-gray-200 hover:bg-white/5">
+          <span>✏️</span>
+          <span>Disegna</span>
+        </button>
+        <button data-tab="presets" class="tab-btn py-2 px-1 rounded-xl text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 transition text-gray-400 hover:text-gray-200 hover:bg-white/5">
+          <span>💾</span>
+          <span>Salva</span>
+        </button>
+      </nav>
+
+      <!-- Contenuto scrollabile delle schede -->
+      <div class="flex-1 overflow-y-auto custom-scroll p-3 space-y-3">
+
+        <!-- TAB 1: MAPPING & WARPING (GEOMETRIA PINO + SFONDO NERO) -->
+        <div id="tab-warp" class="tab-content space-y-3">
+          <div class="bg-studio-card border border-studio-border rounded-2xl p-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-gray-300">Forma di Mapping</span>
+              <span class="text-[11px] text-amber-300/90">Trascina i punti</span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5">
+              <button data-shape="pine5" class="shape-btn py-2 px-2 rounded-xl text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/40 transition active:scale-95">
+                🌲 Pino (5 pt)
+              </button>
+              <button data-shape="quad" class="shape-btn py-2 px-2 rounded-xl text-xs font-semibold bg-black/30 text-gray-300 border border-studio-border hover:border-gray-600 transition active:scale-95">
+                ⬜ Quad (4 pt)
+              </button>
+              <button data-shape="tri" class="shape-btn py-2 px-2 rounded-xl text-xs font-semibold bg-black/30 text-gray-300 border border-studio-border hover:border-gray-600 transition active:scale-95">
+                🔺 Triangolo (3 pt)
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button id="resetShapeBtn" class="py-2 px-3 rounded-xl text-xs font-medium bg-black/40 hover:bg-black/60 border border-studio-border text-gray-200 transition active:scale-95">
+                ↺ Ripristina Forma
+              </button>
+              <button id="nudgeCenterBtn" class="py-2 px-3 rounded-xl text-xs font-medium bg-black/40 hover:bg-black/60 border border-studio-border text-gray-200 transition active:scale-95">
+                ↔ Centra sul Pino
+              </button>
+            </div>
+          </div>
+
+          <!-- Mascheratura Sfondo Nero & Guida Pino -->
+          <div class="bg-studio-card border border-studio-border rounded-2xl p-3 space-y-3">
+            <span class="text-xs font-semibold uppercase tracking-wider text-gray-300 block">Luce, Nero &amp; Allineamento</span>
+
+            <!-- Toggle Black Background Masking -->
+            <label class="flex items-center justify-between gap-3 cursor-pointer p-2 rounded-xl bg-black/30 border border-white/5">
+              <div>
+                <div class="text-xs font-semibold text-white">Maschera Sfondo Nero</div>
+                <div class="text-[11px] text-gray-400">Elimina il nero così solo la luce illumina il pino</div>
+              </div>
+              <input id="blackMaskToggle" type="checkbox" checked class="w-5 h-5 accent-amber-500 rounded cursor-pointer" />
+            </label>
+
+            <!-- Toggle Sagoma Guida Pino -->
+            <label class="flex items-center justify-between gap-3 cursor-pointer p-2 rounded-xl bg-black/30 border border-white/5">
+              <div>
+                <div class="text-xs font-semibold text-white">Sagoma Guida Pino</div>
+                <div class="text-[11px] text-gray-400">Mostra un contorno di riferimento durante la taratura</div>
+              </div>
+              <input id="guideToggle" type="checkbox" checked class="w-5 h-5 accent-emerald-500 rounded cursor-pointer" />
+            </label>
+
+            <!-- Soglia Nero -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Soglia Eliminazione Nero</span>
+                <span id="blackThresholdVal" class="font-mono text-amber-300">28</span>
+              </div>
+              <input id="blackThresholdSlider" type="range" min="0" max="120" value="28" class="w-full accent-amber-500 h-2 bg-black/60 rounded-lg cursor-pointer" />
+            </div>
+
+            <!-- Luminosità / Intensità -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Intensità Luminosa</span>
+                <span id="brightnessVal" class="font-mono text-emerald-300">110%</span>
+              </div>
+              <input id="brightnessSlider" type="range" min="30" max="160" value="110" class="w-full accent-emerald-500 h-2 bg-black/60 rounded-lg cursor-pointer" />
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: EFFETTI NATALIZI & MEDIA CUSTOM -->
+        <div id="tab-visuals" class="tab-content hidden space-y-3">
+          <div class="bg-studio-card border border-studio-border rounded-2xl p-3 space-y-2.5">
+            <span class="text-xs font-semibold uppercase tracking-wider text-gray-300 block">Animazioni Natalizie Integrate</span>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button data-visual="snow" class="visual-btn p-2.5 rounded-xl text-left bg-emerald-500/15 border border-emerald-400/40 text-white transition active:scale-95">
+                <div class="text-sm font-semibold">❄️ Neve &amp; Stelle</div>
+                <div class="text-[11px] text-emerald-200/80">Fiocchi + luci scintillanti</div>
+              </button>
+
+              <button data-visual="lights" class="visual-btn p-2.5 rounded-xl text-left bg-black/30 border border-studio-border hover:border-gray-600 text-gray-200 transition active:scale-95">
+                <div class="text-sm font-semibold">✨ Catena Dorata</div>
+                <div class="text-[11px] text-gray-400">Ghirlande calde sui rami</div>
+              </button>
+
+              <button data-visual="aurora" class="visual-btn p-2.5 rounded-xl text-left bg-black/30 border border-studio-border hover:border-gray-600 text-gray-200 transition active:scale-95">
+                <div class="text-sm font-semibold">🌌 Onde Festose</div>
+                <div class="text-[11px] text-gray-400">Raggi rosso/oro/verde</div>
+              </button>
+
+              <button data-visual="starburst" class="visual-btn p-2.5 rounded-xl text-left bg-black/30 border border-studio-border hover:border-gray-600 text-gray-200 transition active:scale-95">
+                <div class="text-sm font-semibold">⭐ Pioggia Comete</div>
+                <div class="text-[11px] text-gray-400">Scie luminose verso il basso</div>
+              </button>
+            </div>
+
+            <!-- Velocità animazione -->
+            <div class="pt-1">
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Velocità Animazione</span>
+                <span id="speedVal" class="font-mono text-amber-300">1.0x</span>
+              </div>
+              <input id="speedSlider" type="range" min="0.2" max="3.0" step="0.1" value="1.0" class="w-full accent-amber-500 h-2 bg-black/60 rounded-lg cursor-pointer" />
+            </div>
+
+            <!-- Palette Colore Principale -->
+            <div>
+              <span class="text-xs text-gray-300 block mb-1.5">Tonalità Principale</span>
+              <div class="flex items-center gap-2">
+                <button data-palette="gold" class="palette-btn flex-1 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/25 text-amber-200 border border-amber-400/50">Oro Caldo</button>
+                <button data-palette="ice" class="palette-btn flex-1 py-1.5 rounded-xl text-xs font-semibold bg-black/30 text-sky-200 border border-studio-border">Ghiaccio</button>
+                <button data-palette="xmas" class="palette-btn flex-1 py-1.5 rounded-xl text-xs font-semibold bg-black/30 text-rose-200 border border-studio-border">Rosso &amp; Oro</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Caricamento Immagine o Video dal dispositivo -->
+          <div class="bg-studio-card border border-studio-border rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-gray-300">Immagine o Video Personale</span>
+              <span id="mediaStatus" class="text-[11px] text-gray-400">Nessun file</span>
+            </div>
+            <p class="text-[11px] text-gray-400">
+              Suggerimento: carica immagini o video natalizi con <strong class="text-gray-200">sfondo nero</strong> per proiettare solo i soggetti sui rami.
+            </p>
+            <label class="w-full py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-dashed border-amber-400/50 text-amber-200 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition active:scale-95">
+              <span>📁 Scegli Foto o Video (MP4/WebM/PNG/JPG)</span>
+              <input id="mediaFileInput" type="file" accept="image/*,video/*" class="hidden" />
+            </label>
+            <button id="clearMediaBtn" class="hidden w-full py-1.5 rounded-xl bg-black/40 hover:bg-black/60 border border-studio-border text-xs text-gray-300 transition">
+              Torna alle Animazioni Integrate
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 3: DISEGNO NATALIZIO A MANO LIBERA -->
+        <div id="tab-draw" class="tab-content hidden space-y-3">
+          <div class="bg-studio-card border border-studio-border rounded-2xl p-3 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-gray-300">Disegno Libero sul Pino</span>
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input id="drawModeToggle" type="checkbox" class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
+                <span class="text-xs font-semibold text-emerald-300">Attiva Pennello</span>
+              </label>
+            </div>
+            <p class="text-[11px] text-gray-400">
+              Quando il pennello è attivo, trascina il dito o il mouse sullo schermo per disegnare stelle, ghirlande o scritte proiettate dentro la forma del pino.
+            </p>
+
+            <!-- Colori Pennello -->
+            <div>
+              <span class="text-xs text-gray-300 block mb-1.5">Colore Luce Pennello</span>
+              <div class="flex items-center gap-2">
+                <button data-pen="#ffffff" class="pen-color w-8 h-8 rounded-full bg-white ring-2 ring-amber-400 transition active:scale-90" aria-label="Bianco"></button>
+                <button data-pen="#fbbf24" class="pen-color w-8 h-8 rounded-full bg-amber-400 border border-white/20 transition active:scale-90" aria-label="Oro"></button>
+                <button data-pen="#ef4444" class="pen-color w-8 h-8 rounded-full bg-red-500 border border-white/20 transition active:scale-90" aria-label="Rosso"></button>
+                <button data-pen="#34d399" class="pen-color w-8 h-8 rounded-full bg-emerald-400 border border-white/20 transition active:scale-90" aria-label="Verde"></button>
+                <button data-pen="#38bdf8" class="pen-color w-8 h-8 rounded-full bg-sky-400 border border-white/20 transition active:scale-90" aria-label="Azzurro"></button>
+              </div>
+            </div>
+
+            <!-- Spessore Pennello -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-300">Spessore Tratto</span>
+                <span id="penSizeVal" class="font-mono text-amber-300">8 px</span>
+              </div>
+              <input id="penSizeSlider" type="range" min="2" max="28" value="8" class="w-full accent-amber-500 h-2 bg-black/60 rounded-lg cursor-pointer" />
+            </div>
+
+            <!-- Timbri rapidi natalizi al centro della forma -->
+            <div>
+              <span class="text-xs text-gray-300 block mb-1.5">Timbri Rapidi Natalizi</span>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button id="stampStarBtn" class="py-2 px-2 rounded-xl text-xs font-medium bg-black/35 hover:bg-black/55 border border-studio-border text-amber-200 transition active:scale-95">
+                  ⭐ Stella
+                </button>
+                <button id="stampTreeBtn" class="py-2 px-2 rounded-xl text-xs font-medium bg-black/35 hover:bg-black/55 border border-studio-border text-emerald-200 transition active:scale-95">
+                  🎄 Albero
+                </button>
+                <button id="stampHeartBtn" class="py-2 px-2 rounded-xl text-xs font-medium bg-black/35 hover:bg-black/55 border border-studio-border text-rose-200 transition active:scale-95">
+                  ❄️ Fiocco
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button id="undoStrokeBtn2" class="py-2 px-3 rounded-xl text-xs font-medium bg-black/40 hover:bg-black/60 border border-studio-border text-gray-200 transition active:scale-95">
+                ↩ Annulla Tratto
+              </button>
+              <button id="clearDrawBtn2" class="py-2 px-3 rounded-xl text-xs font-medium bg-red-950/60 hover:bg-red-900/70 border border-red-500/30 text-red-200 transition active:scale-95">
+                🗑 Cancella Tutto
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: SALVA / CARICA PRESET LOCALI -->
+        <div id="tab-presets" class="tab-content hidden space-y-3">
+          <div class="bg-studio-card border border-studio-border rounded-2xl p-3 space-y-2.5">
+            <span class="text-xs font-semibold uppercase tracking-wider text-gray-300 block">Salva Configurazione Pino</span>
+            <p class="text-[11px] text-gray-400">
+              Salva la posizione dei vertici, l'effetto scelto e i parametri nella memoria locale del dispositivo per riutilizzarli subito.
+            </p>
+            <div class="flex gap-2">
+              <input id="presetNameInput" type="text" maxlength="28" placeholder="Es. Pino Giardino Sera"
+                     class="flex-1 px-3 py-2 rounded-xl bg-black/50 border border-studio-border text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-400" />
+              <button id="savePresetBtn" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-gray-950 text-xs font-bold transition active:scale-95 shrink-0">
+                Salva
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-studio-card border border-studio-border rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-gray-300">Preset Salvati</span>
+              <span id="presetCountBadge" class="text-[11px] text-gray-400">0</span>
+            </div>
+            <div id="presetList" class="space-y-2 max-h-52 overflow-y-auto custom-scroll">
+              <p class="text-xs text-gray-500 italic py-2">Nessun preset salvato ancora.</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+  </main>
+
+  <!-- TOAST / NOTIFICA NON BLOCCANTE -->
+  <div id="toastBox" class="hidden fixed bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-gray-900/95 border border-amber-400/40 text-xs font-medium text-amber-200 shadow-2xl backdrop-blur-md pointer-events-none transition-all">
+  </div>
+
+  <script>
+    /**
+     * PineMap Studio — Motore di Projection Mapping & Visual Natalizi
+     * Architettura:
+     * 1. Stato applicativo centralizzato (vertici normalizzati 0..1, forma, visual, maschera nera, tratti disegno).
+     * 2. Trasformazione bilineare / poligonale dei vertici per mappare il contenuto sul pino.
+     * 3. Rendering su offscreen canvas + compositing con eliminazione dello sfondo nero (luminance/RGB threshold).
+     * 4. Overlay SVG touch-friendly per trascinare i vertici su mobile e desktop.
+     */
+    (() => {
+      'use strict';
+
+      const STORAGE_KEY = 'pinemap_studio_presets_v1';
+
+      // Preset geometrici normalizzati (coordinate relative 0..1 rispetto allo stage)
+      const SHAPE_TEMPLATES = {
+        // 5 punti pensati per seguire la silhouette di un pino: cima, spalla sx, spalla dx, base dx, base sx
+        pine5: [
+          { x: 0.50, y: 0.12 },
+          { x: 0.29, y: 0.45 },
+          { x: 0.71, y: 0.45 },
+          { x: 0.80, y: 0.84 },
+          { x: 0.20, y: 0.84 },
+        ],
+        // 4 punti per pareti, pannelli o sagome rettangolari distorte
+        quad: [
+          { x: 0.25, y: 0.20 },
+          { x: 0.75, y: 0.20 },
+          { x: 0.82, y: 0.82 },
+          { x: 0.18, y: 0.82 },
+        ],
+        // 3 punti per triangoli o punte di alberi
+        tri: [
+          { x: 0.50, y: 0.16 },
+          { x: 0.82, y: 0.82 },
+          { x: 0.18, y: 0.82 },
+        ],
+      };
+
+      // Palette cromatiche natalizie
+      const PALETTES = {
+        gold: {
+          primary: '#fbbf24',
+          secondary: '#fef08a',
+          accent: '#f97316',
+          label: 'Oro Caldo',
+        },
+        ice: {
+          primary: '#e0f2fe',
+          secondary: '#38bdf8',
+          accent: '#a5f3fc',
+          label: 'Ghiaccio',
+        },
+        xmas: {
+          primary: '#ef4444',
+          secondary: '#fbbf24',
+          accent: '#22c55e',
+          label: 'Rosso & Oro',
+        },
+      };
+
+      const VISUAL_LABELS = {
+        snow: 'Neve & Stelle',
+        lights: 'Catena Dorata',
+        aurora: 'Onde Festose',
+        starburst: 'Pioggia Comete',
+        media: 'Media Caricato',
+      };
+
+      const SHAPE_LABELS = {
+        pine5: 'Pino 5 Punti',
+        quad: 'Quad 4 Punti',
+        tri: 'Triangolo 3 Punti',
+      };
+
+      // Stato principale dell'app
+      const state = {
+        shapeType: 'pine5',
+        points: SHAPE_TEMPLATES.pine5.map(p => ({ ...p })),
+        showHandles: true,
+        showGuide: true,
+        blackMask: true,
+        blackThreshold: 28,
+        brightness: 110,
+        visualType: 'snow',
+        palette: 'gold',
+        speed: 1.0,
+        drawMode: false,
+        penColor: '#ffffff',
+        penSize: 8,
+        strokes: [], // array di { color, size, points: [{x, y}] } dove x,y sono normalizzati 0..1 dentro il bounding/poligono
+        activeStroke: null,
+        projectorMode: false,
+        customMedia: null, // { kind: 'image'|'video', el: HTMLImageElement|HTMLVideoElement, name: string }
+      };
+
+      // Riferimenti DOM
+      const stageContainer = document.getElementById('stageContainer');
+      const canvas = document.getElementById('projectionCanvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const warpOverlay = document.getElementById('warpOverlay');
+      const pineGuideSvg = document.getElementById('pineGuideSvg');
+      const topBar = document.getElementById('topBar');
+      const controlPanel = document.getElementById('controlPanel');
+      const exitProjectorFab = document.getElementById('exitProjectorFab');
+      const toastBox = document.getElementById('toastBox');
+
+      // Offscreen canvas per generare/disegnare il visual prima del warping e del masking del nero
+      const sourceCanvas = document.createElement('canvas');
+      const sourceCtx = sourceCanvas.getContext('2d');
+
+      // Secondo offscreen canvas per la fase di masking pixel-by-pixel quando blackMask è attivo
+      const maskCanvas = document.createElement('canvas');
+      const maskCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
+
+      // Particelle generate per le animazioni natalizie
+      let particles = [];
+      let dpr = 1;
+      let stageW = 1;
+      let stageH = 1;
+      let draggedPointIndex = null;
+      let toastTimeout = null;
+
+      // Utility Toast non bloccante
+      function showToast(message) {
+        toastBox.textContent = message;
+        toastBox.classList.remove('hidden');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          toastBox.classList.add('hidden');
+        }, 2400);
+      }
+
+      // Ridimensiona i canvas in base al contenitore e al devicePixelRatio
+      function resizeStage() {
+        const rect = stageContainer.getBoundingClientRect();
+        stageW = Math.max(1, Math.floor(rect.width));
+        stageH = Math.max(1, Math.floor(rect.height));
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(stageW * dpr);
+        canvas.height = Math.floor(stageH * dpr);
+
+        // Risoluzione interna bilanciata per fluidità su mobile e desktop
+        const scaleFactor = Math.min(dpr, 1.5);
+        sourceCanvas.width = Math.max(1, Math.floor(stageW * scaleFactor));
+        sourceCanvas.height = Math.max(1, Math.floor(stageH * scaleFactor));
+
+        maskCanvas.width = sourceCanvas.width;
+        maskCanvas.height = sourceCanvas.height;
+
+        renderWarpHandles();
+      }
+
+      // Inizializza particelle natalizie (neve, luci, comete)
+      function initParticles() {
+        const count = 95;
+        particles = Array.from({ length: count }, (_, i) => ({
+          x: Math.random(),
+          y: Math.random(),
+          r: 1.5 + Math.random() * 3.5,
+          speedY: 0.08 + Math.random() * 0.22,
+          driftX: (Math.random() - 0.5) * 0.08,
+          phase: Math.random() * Math.PI * 2,
+          twinkleSpeed: 1.5 + Math.random() * 3,
+          isStar: i % 5 === 0,
+        }));
+      }
+
+      // Calcola il centroide del poligono attuale (in coordinate normalizzate 0..1)
+      function getPolygonCenter() {
+        const sum = state.points.reduce(
+          (acc, p) => ({ x: acc.x + p.x, y: acc.y + p.y }),
+          { x: 0, y: 0 }
+        );
+        return {
+          x: sum.x / state.points.length,
+          y: sum.y / state.points.length,
+        };
+      }
+
+      // Disegna i maniglioni touch-friendly e il contorno del poligono nell'SVG overlay
+      function renderWarpHandles() {
+        warpOverlay.innerHTML = '';
+
+        const ptsPx = state.points.map(p => ({
+          x: p.x * stageW,
+          y: p.y * stageH,
+        }));
+
+        if (!state.showHandles || state.projectorMode) return;
+
+        // Linea del perimetro di mapping
+        const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+        poly.setAttribute('points', ptsPx.map(p => `${p.x},${p.y}`).join(' '));
+        poly.setAttribute('fill', 'rgba(245, 158, 11, 0.06)');
+        poly.setAttribute('stroke', 'rgba(251, 191, 36, 0.85)');
+        poly.setAttribute('stroke-width', '2');
+        poly.setAttribute('stroke-dasharray', '6 4');
+        warpOverlay.appendChild(poly);
+
+        // Maniglioni per ogni vertice (ampia area touch invisibile + cerchio visibile)
+        ptsPx.forEach((pt, idx) => {
+          const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          g.style.pointerEvents = 'all';
+          g.style.cursor = 'grab';
+          g.classList.add('warp-handle');
+
+          // Area touch ampia per il dito su smartphone
+          const hitArea = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          hitArea.setAttribute('cx', pt.x);
+          hitArea.setAttribute('cy', pt.y);
+          hitArea.setAttribute('r', '24');
+          hitArea.setAttribute('fill', 'rgba(251, 191, 36, 0.01)');
+
+          // Alone esterno
+          const outer = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          outer.setAttribute('cx', pt.x);
+          outer.setAttribute('cy', pt.y);
+          outer.setAttribute('r', '11');
+          outer.setAttribute('fill', 'rgba(15, 23, 42, 0.85)');
+          outer.setAttribute('stroke', '#fbbf24');
+          outer.setAttribute('stroke-width', '2.5');
+
+          // Punto centrale
+          const inner = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          inner.setAttribute('cx', pt.x);
+          inner.setAttribute('cy', pt.y);
+          inner.setAttribute('r', '4');
+          inner.setAttribute('fill', '#34d399');
+
+          // Etichetta indice vertice
+          const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          label.setAttribute('x', pt.x);
+          label.setAttribute('y', pt.y - 15);
+          label.setAttribute('text-anchor', 'middle');
+          label.setAttribute('fill', '#fde68a');
+          label.setAttribute('font-size', '11');
+          label.setAttribute('font-weight', '600');
+          label.textContent = `${idx + 1}`;
+
+          const startDrag = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (state.drawMode) return;
+            draggedPointIndex = idx;
+            g.style.cursor = 'grabbing';
+          };
+
+          hitArea.addEventListener('pointerdown', startDrag);
+          outer.addEventListener('pointerdown', startDrag);
+          inner.addEventListener('pointerdown', startDrag);
+
+          g.appendChild(hitArea);
+          g.appendChild(outer);
+          g.appendChild(inner);
+          g.appendChild(label);
+          warpOverlay.appendChild(g);
+        });
+      }
+
+      // Aggiorna posizione vertice durante trascinamento pointer/touch
+      function handlePointerMove(e) {
+        const rect = stageContainer.getBoundingClientRect();
+        const nx = Math.min(0.98, Math.max(0.02, (e.clientX - rect.left) / Math.max(1, rect.width)));
+        const ny = Math.min(0.98, Math.max(0.02, (e.clientY - rect.top) / Math.max(1, rect.height)));
+
+        if (draggedPointIndex !== null) {
+          state.points[draggedPointIndex] = { x: nx, y: ny };
+          renderWarpHandles();
+          return;
+        }
+
+        // Gestione disegno libero a mano libera
+        if (state.drawMode && state.activeStroke) {
+          state.activeStroke.points.push({ x: nx, y: ny });
+        }
+      }
+
+      function handlePointerDownOnStage(e) {
+        if (!state.drawMode || draggedPointIndex !== null) return;
+        // Ignora se cliccato su un maniglione
+        if (e.target && e.target.closest && e.target.closest('.warp-handle')) return;
+
+        const rect = stageContainer.getBoundingClientRect();
+        const nx = Math.min(0.98, Math.max(0.02, (e.clientX - rect.left) / Math.max(1, rect.width)));
+        const ny = Math.min(0.98, Math.max(0.02, (e.clientY - rect.top) / Math.max(1, rect.height)));
+
+        state.activeStroke = {
+          color: state.penColor,
+          size: state.penSize,
+          points: [{ x: nx, y: ny }],
+        };
+        state.strokes.push(state.activeStroke);
+      }
+
+      function handlePointerUp() {
+        draggedPointIndex = null;
+        state.activeStroke = null;
+        renderWarpHandles();
+      }
+
+      // Disegna una stella a 5 punte su un contesto canvas
+      function drawStar(c, cx, cy, spikes, outerR, innerR, color, alpha = 1) {
+        let rot = (Math.PI / 2) * 3;
+        const step = Math.PI / spikes;
+        c.save();
+        c.globalAlpha = Math.max(0, Math.min(1, alpha));
+        c.beginPath();
+        c.moveTo(cx, cy - outerR);
+        for (let i = 0; i < spikes; i++) {
+          c.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+          rot += step;
+          c.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+          rot += step;
+        }
+        c.closePath();
+        c.fillStyle = color;
+        c.fill();
+        c.restore();
+      }
+
+      // Genera il frame sorgente (con sfondo nero puro per consentire il black-background masking)
+      function renderSourceVisual(timeSec) {
+        const w = sourceCanvas.width;
+        const h = sourceCanvas.height;
+        const pal = PALETTES[state.palette] || PALETTES.gold;
+        const spd = state.speed;
+
+        // Sfondo nero puro: nei proiettori il nero non emette luce, e con blackMask viene reso trasparente
+        sourceCtx.globalCompositeOperation = 'source-over';
+        sourceCtx.globalAlpha = 1;
+        sourceCtx.fillStyle = '#000000';
+        sourceCtx.fillRect(0, 0, w, h);
+
+        if (state.visualType === 'media' && state.customMedia) {
+          const media = state.customMedia.el;
+          let mw = 0;
+          let mh = 0;
+          if (state.customMedia.kind === 'image') {
+            mw = media.naturalWidth || w;
+            mh = media.naturalHeight || h;
+          } else {
+            mw = media.videoWidth || w;
+            mh = media.videoHeight || h;
+          }
+
+          if (mw > 0 && mh > 0) {
+            const scale = Math.min(w / mw, h / mh);
+            const dw = mw * scale;
+            const dh = mh * scale;
+            const dx = (w - dw) / 2;
+            const dy = (h - dh) / 2;
+            try {
+              sourceCtx.drawImage(media, dx, dy, dw, dh);
+            } catch (_) {
+              // Ignora frame non pronti durante il caricamento video
+            }
+          }
+        } else if (state.visualType === 'snow') {
+          // Neve che cade + luci natalizie scintillanti
+          particles.forEach((p, idx) => {
+            const y = ((p.y + timeSec * p.speedY * spd) % 1.08) - 0.04;
+            const x = ((p.x + Math.sin(timeSec * 1.2 * spd + p.phase) * 0.04 + p.driftX * timeSec * spd) % 1 + 1) % 1;
+            const px = x * w;
+            const py = y * h;
+            const twinkle = 0.45 + 0.55 * Math.sin(timeSec * p.twinkleSpeed * spd + p.phase);
+
+            if (p.isStar) {
+              const col = idx % 2 === 0 ? pal.primary : pal.secondary;
+              drawStar(sourceCtx, px, py, 5, p.r * 2.1, p.r * 0.9, col, twinkle);
+            } else {
+              sourceCtx.beginPath();
+              sourceCtx.arc(px, py, p.r, 0, Math.PI * 2);
+              sourceCtx.fillStyle = idx % 7 === 0 ? pal.secondary : '#ffffff';
+              sourceCtx.globalAlpha = twinkle;
+              sourceCtx.fill();
+              sourceCtx.globalAlpha = 1;
+            }
+          });
+        } else if (state.visualType === 'lights') {
+          // Catene luminose a ghirlanda + bagliori caldi
+          const rows = 6;
+          for (let r = 0; r < rows; r++) {
+            const tRow = (r + 1) / (rows + 1);
+            const yBase = tRow * h;
+            const bulbs = 11;
+            for (let b = 0; b <= bulbs; b++) {
+              const tCol = b / bulbs;
+              const sag = Math.sin(tCol * Math.PI) * (h * 0.045);
+              const bx = (0.12 + tCol * 0.76) * w;
+              const by = yBase + sag;
+              const pulse = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(timeSec * 3 * spd + r * 1.1 + b * 0.7), 2);
+              const color = (r + b) % 3 === 0 ? pal.primary : (r + b) % 3 === 1 ? pal.secondary : pal.accent;
+
+              const grad = sourceCtx.createRadialGradient(bx, by, 1, bx, by, Math.max(8, w * 0.032));
+              grad.addColorStop(0, color);
+              grad.addColorStop(1, 'rgba(0,0,0,0)');
+
+              sourceCtx.globalAlpha = pulse;
+              sourceCtx.fillStyle = grad;
+              sourceCtx.beginPath();
+              sourceCtx.arc(bx, by, Math.max(8, w * 0.032), 0, Math.PI * 2);
+              sourceCtx.fill();
+            }
+          }
+          sourceCtx.globalAlpha = 1;
+        } else if (state.visualType === 'aurora') {
+          // Onde / raggi festosi animati
+          const bands = 4;
+          for (let i = 0; i < bands; i++) {
+            const waveY = h * (0.22 + i * 0.17) + Math.sin(timeSec * 1.4 * spd + i * 1.5) * (h * 0.06);
+            const grad = sourceCtx.createLinearGradient(0, waveY - h * 0.1, 0, waveY + h * 0.1);
+            const col = i % 2 === 0 ? pal.primary : pal.accent;
+            grad.addColorStop(0, 'rgba(0,0,0,0)');
+            grad.addColorStop(0.5, col);
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+
+            sourceCtx.globalAlpha = 0.52;
+            sourceCtx.fillStyle = grad;
+            sourceCtx.beginPath();
+            sourceCtx.moveTo(0, h);
+            for (let x = 0; x <= w; x += Math.max(12, Math.floor(w / 24))) {
+              const nx = x / w;
+              const wy = waveY + Math.sin(nx * Math.PI * 3 + timeSec * 2.1 * spd + i) * (h * 0.045);
+              sourceCtx.lineTo(x, wy);
+            }
+            sourceCtx.lineTo(w, h);
+            sourceCtx.closePath();
+            sourceCtx.fill();
+          }
+          sourceCtx.globalAlpha = 1;
+        } else if (state.visualType === 'starburst') {
+          // Pioggia di comete luminose verso il basso
+          particles.forEach((p, idx) => {
+            const prog = (p.y + timeSec * (p.speedY * 1.8 + 0.15) * spd) % 1.15;
+            const x = ((p.x + p.driftX * timeSec * spd) % 1 + 1) % 1;
+            const headX = x * w;
+            const headY = prog * h;
+            const tailLen = h * 0.08 + p.r * 10;
+
+            const grad = sourceCtx.createLinearGradient(headX, headY - tailLen, headX, headY);
+            grad.addColorStop(0, 'rgba(0,0,0,0)');
+            grad.addColorStop(1, idx % 2 === 0 ? pal.primary : pal.secondary);
+
+            sourceCtx.strokeStyle = grad;
+            sourceCtx.lineWidth = Math.max(1.5, p.r * 0.8);
+            sourceCtx.beginPath();
+            sourceCtx.moveTo(headX, headY - tailLen);
+            sourceCtx.lineTo(headX, headY);
+            sourceCtx.stroke();
+
+            sourceCtx.fillStyle = '#ffffff';
+            sourceCtx.beginPath();
+            sourceCtx.arc(headX, headY, Math.max(1.5, p.r * 0.65), 0, Math.PI * 2);
+            sourceCtx.fill();
+          });
+        }
+
+        // Disegna i tratti a mano libera (normalizzati 0..1 sullo stage) sopra il visual sorgente
+        state.strokes.forEach(stroke => {
+          if (!stroke.points || stroke.points.length === 0) return;
+          sourceCtx.save();
+          sourceCtx.strokeStyle = stroke.color;
+          sourceCtx.fillStyle = stroke.color;
+          sourceCtx.lineWidth = stroke.size * (w / 500);
+          sourceCtx.lineCap = 'round';
+          sourceCtx.lineJoin = 'round';
+          sourceCtx.shadowColor = stroke.color;
+          sourceCtx.shadowBlur = 12;
+
+          if (stroke.points.length === 1) {
+            const pt = stroke.points[0];
+            sourceCtx.beginPath();
+            sourceCtx.arc(pt.x * w, pt.y * h, Math.max(2, stroke.size * 0.6), 0, Math.PI * 2);
+            sourceCtx.fill();
+          } else {
+            sourceCtx.beginPath();
+            stroke.points.forEach((pt, idx) => {
+              const px = pt.x * w;
+              const py = pt.y * h;
+              if (idx === 0) sourceCtx.moveTo(px, py);
+              else sourceCtx.lineTo(px, py);
+            });
+            sourceCtx.stroke();
+          }
+          sourceCtx.restore();
+        });
+      }
+
+      // Applica la maschera di eliminazione dello sfondo nero così solo i pixel luminosi restano visibili
+      function applyBlackMaskToBuffer() {
+        const w = maskCanvas.width;
+        const h = maskCanvas.height;
+        maskCtx.clearRect(0, 0, w, h);
+        maskCtx.drawImage(sourceCanvas, 0, 0, w, h);
+
+        if (!state.blackMask) return maskCanvas;
+
+        const imgData = maskCtx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+        const thresh = state.blackThreshold;
+
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          // Luminanza massima/media del pixel: sotto soglia diventa trasparente
+          const maxChannel = r > g ? (r > b ? r : b) : (g > b ? g : b);
+          if (maxChannel <= thresh) {
+            data[i + 3] = 0;
+          } else if (maxChannel < thresh + 24) {
+            // Transizione morbida per evitare bordi seghettati sulle luci
+            const factor = (maxChannel - thresh) / 24;
+            data[i + 3] = Math.floor(data[i + 3] * factor);
+          }
+        }
+
+        maskCtx.putImageData(imgData, 0, 0);
+        return maskCanvas;
+      }
+
+      // Disegna una porzione triangolare mappata dai vertici sul canvas finale (UV affine warping)
+      function drawWarpedTriangle(src, u0, v0, u1, v1, u2, v2, x0, y0, x1, y1, x2, y2) {
+        const sw = src.width;
+        const sh = src.height;
+
+        const sx0 = u0 * sw, sy0 = v0 * sh;
+        const sx1 = u1 * sw, sy1 = v1 * sh;
+        const sx2 = u2 * sw, sy2 = v2 * sh;
+
+        const denom = sx0 * (sy1 - sy2) + sx1 * (sy2 - sy0) + sx2 * (sy0 - sy1);
+        if (Math.abs(denom) < 1e-5) return;
+
+        // Matrice affine per mappare (sx, sy) -> (dx, dy)
+        const m11 = (x0 * (sy1 - sy2) + x1 * (sy2 - sy0) + x2 * (sy0 - sy1)) / denom;
+        const m12 = (x0 * (sx2 - sx1) + x1 * (sx0 - sx2) + x2 * (sx1 - sx0)) / denom;
+        const m13 = (x0 * (sx1 * sy2 - sx2 * sy1) + x1 * (sx2 * sy0 - sx0 * sy2) + x2 * (sx0 * sy1 - sx1 * sy0)) / denom;
+
+        const m21 = (y0 * (sy1 - sy2) + y1 * (sy2 - sy0) + y2 * (sy0 - sy1)) / denom;
+        const m22 = (y0 * (sx2 - sx1) + y1 * (sx0 - sx2) + y2 * (sx1 - sx0)) / denom;
+        const m23 = (y0 * (sx1 * sy2 - sx2 * sy1) + y1 * (sx2 * sy0 - sx0 * sy2) + y2 * (sx0 * sy1 - sx1 * sy0)) / denom;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.closePath();
+        ctx.clip();
+
+        ctx.transform(m11, m21, m12, m22, m13, m23);
+        ctx.drawImage(src, 0, 0);
+        ctx.restore();
+      }
+
+      // Render finale sul canvas di proiezione
+      function renderLoop(nowMs) {
+        const timeSec = nowMs * 0.001;
+        renderSourceVisual(timeSec);
+        const readyBuffer = applyBlackMaskToBuffer();
+
+        ctx.save();
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Applica luminosità globale
+        ctx.filter = `brightness(${state.brightness}%)`;
+
+        // Ritaglia il poligono definito dai vertici (in pixel del canvas)
+        const dstPts = state.points.map(p => ({
+          x: p.x * canvas.width,
+          y: p.y * canvas.height,
+        }));
+
+        ctx.beginPath();
+        dstPts.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.closePath();
+        ctx.clip();
+
+        // Calcola coordinate UV normalizzate (0..1) relative al bounding box dei vertici
+        const xs = state.points.map(p => p.x);
+        const ys = state.points.map(p => p.y);
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+        const minY = Math.min(...ys);
+        const maxY = Math.max(...ys);
+        const spanX = Math.max(0.05, maxX - minX);
+        const spanY = Math.max(0.05, maxY - minY);
+
+        const uvs = state.points.map(p => ({
+          u: (p.x - minX) / spanX,
+          v: (p.y - minY) / spanY,
+        }));
+
+        // Triangolazione a ventaglio dal vertice 0 per supportare 3, 4 o 5+ punti in modo fluido
+        for (let i = 1; i < dstPts.length - 1; i++) {
+          drawWarpedTriangle(
+            readyBuffer,
+            uvs[0].u, uvs[0].v,
+            uvs[i].u, uvs[i].v,
+            uvs[i + 1].u, uvs[i + 1].v,
+            dstPts[0].x, dstPts[0].y,
+            dstPts[i].x, dstPts[i].y,
+            dstPts[i + 1].x, dstPts[i + 1].y
+          );
+        }
+
+        ctx.restore();
+        requestAnimationFrame(renderLoop);
+      }
+
+      // Sincronizza badge HUD e controlli UI con lo stato
+      function syncUI() {
+        document.getElementById('hudModeBadge').textContent = SHAPE_LABELS[state.shapeType] || 'Custom';
+        document.getElementById('hudVisualBadge').textContent =
+          state.visualType === 'media' && state.customMedia
+            ? state.customMedia.name
+            : (VISUAL_LABELS[state.visualType] || 'Effetto');
+        document.getElementById('hudMaskBadge').textContent = state.blackMask
+          ? `Sfondo Nero (${state.blackThreshold})`
+          : 'Sfondo Completo';
+
+        pineGuideSvg.style.display = state.showGuide && !state.projectorMode ? 'block' : 'none';
+        document.getElementById('guideToggle').checked = state.showGuide;
+        document.getElementById('blackMaskToggle').checked = state.blackMask;
+        document.getElementById('blackThresholdSlider').value = state.blackThreshold;
+        document.getElementById('blackThresholdVal').textContent = `${state.blackThreshold}`;
+        document.getElementById('brightnessSlider').value = state.brightness;
+        document.getElementById('brightnessVal').textContent = `${state.brightness}%`;
+        document.getElementById('speedSlider').value = state.speed;
+        document.getElementById('speedVal').textContent = `${state.speed.toFixed(1)}x`;
+        document.getElementById('drawModeToggle').checked = state.drawMode;
+        document.getElementById('penSizeSlider').value = state.penSize;
+        document.getElementById('penSizeVal').textContent = `${state.penSize} px`;
+
+        const handlesDot = document.getElementById('handlesDot');
+        handlesDot.className = `w-2 h-2 rounded-full ${state.showHandles ? 'bg-amber-400' : 'bg-gray-600'}`;
+
+        // Barra rapida disegno visibile quando pennello attivo o ci sono tratti
+        const drawQuickBar = document.getElementById('drawQuickBar');
+        if (!state.projectorMode && (state.drawMode || state.strokes.length > 0)) {
+          drawQuickBar.classList.remove('hidden');
+        } else {
+          drawQuickBar.classList.add('hidden');
+        }
+
+        // Evidenzia bottone forma attiva
+        document.querySelectorAll('.shape-btn').forEach(btn => {
+          const active = btn.dataset.shape === state.shapeType;
+          btn.className = active
+            ? 'shape-btn py-2 px-2 rounded-xl text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/40 transition active:scale-95'
+            : 'shape-btn py-2 px-2 rounded-xl text-xs font-semibold bg-black/30 text-gray-300 border border-studio-border hover:border-gray-600 transition active:scale-95';
+        });
+
+        // Evidenzia bottone visual attivo
+        document.querySelectorAll('.visual-btn').forEach(btn => {
+          const active = btn.dataset.visual === state.visualType;
+          btn.className = active
+            ? 'visual-btn p-2.5 rounded-xl text-left bg-emerald-500/15 border border-emerald-400/40 text-white transition active:scale-95'
+            : 'visual-btn p-2.5 rounded-xl text-left bg-black/30 border border-studio-border hover:border-gray-600 text-gray-200 transition active:scale-95';
+        });
+
+        // Evidenzia palette attiva
+        document.querySelectorAll('.palette-btn').forEach(btn => {
+          const active = btn.dataset.palette === state.palette;
+          btn.className = active
+            ? 'palette-btn flex-1 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/25 text-amber-200 border border-amber-400/50'
+            : 'palette-btn flex-1 py-1.5 rounded-xl text-xs font-semibold bg-black/30 text-gray-300 border border-studio-border';
+        });
+
+        // Evidenzia colore pennello attivo
+        document.querySelectorAll('.pen-color').forEach(btn => {
+          const isSelected = btn.dataset.pen.toLowerCase() === state.penColor.toLowerCase();
+          btn.classList.toggle('ring-2', isSelected);
+          btn.classList.toggle('ring-amber-400', isSelected);
+        });
+
+        renderWarpHandles();
+      }
+
+      // Cambia forma geometrica di mapping
+      function setShape(shapeKey) {
+        if (!SHAPE_TEMPLATES[shapeKey]) return;
+        state.shapeType = shapeKey;
+        state.points = SHAPE_TEMPLATES[shapeKey].map(p => ({ ...p }));
+        syncUI();
+        showToast(`Forma impostata: ${SHAPE_LABELS[shapeKey]}`);
+      }
+
+      // Centra i vertici correnti sul centro dello stage
+      function centerPoints() {
+        const c = getPolygonCenter();
+        const dx = 0.5 - c.x;
+        const dy = 0.5 - c.y;
+        state.points = state.points.map(p => ({
+          x: Math.min(0.96, Math.max(0.04, p.x + dx)),
+          y: Math.min(0.96, Math.max(0.04, p.y + dy)),
+        }));
+        syncUI();
+        showToast('Forma centrata sul pino');
+      }
+
+      // Aggiunge un timbro natalizio (stella, albero o fiocco) al centro della forma
+      function addStamp(type) {
+        const c = getPolygonCenter();
+        const rx = 0.07;
+        const ry = 0.08;
+        const pts = [];
+
+        if (type === 'star') {
+          const spikes = 5;
+          for (let i = 0; i <= spikes * 2; i++) {
+            const rad = i % 2 === 0 ? 1 : 0.45;
+            const ang = (i * Math.PI) / spikes - Math.PI / 2;
+            pts.push({
+              x: c.x + Math.cos(ang) * rx * rad,
+              y: c.y + Math.sin(ang) * ry * rad,
+            });
+          }
+        } else if (type === 'tree') {
+          pts.push(
+            { x: c.x, y: c.y - ry },
+            { x: c.x + rx * 0.85, y: c.y + ry * 0.65 },
+            { x: c.x - rx * 0.85, y: c.y + ry * 0.65 },
+            { x: c.x, y: c.y - ry }
+          );
+        } else {
+          // Fiocco / rombo stellato a 4 punte
+          pts.push(
+            { x: c.x, y: c.y - ry * 1.1 },
+            { x: c.x + rx * 0.25, y: c.y - ry * 0.25 },
+            { x: c.x + rx * 1.1, y: c.y },
+            { x: c.x + rx * 0.25, y: c.y + ry * 0.25 },
+            { x: c.x, y: c.y + ry * 1.1 },
+            { x: c.x - rx * 0.25, y: c.y + ry * 0.25 },
+            { x: c.x - rx * 1.1, y: c.y },
+            { x: c.x - rx * 0.25, y: c.y - ry * 0.25 },
+            { x: c.x, y: c.y - ry * 1.1 }
+          );
+        }
+
+        state.strokes.push({
+          color: state.penColor,
+          size: Math.max(4, state.penSize * 0.7),
+          points: pts,
+        });
+        syncUI();
+        showToast('Timbro natalizio aggiunto');
+      }
+
+      // Modalità Proiettore / Schermo Intero con possibilità di riaprire i controlli
+      async function setProjectorMode(enable) {
+        state.projectorMode = enable;
+        topBar.classList.toggle('hidden', enable);
+        controlPanel.classList.toggle('hidden', enable);
+        exitProjectorFab.classList.toggle('hidden', !enable);
+
+        if (enable) {
+          try {
+            if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+              await document.documentElement.requestFullscreen();
+            }
+          } catch (_) {
+            // Su alcuni browser/iOS il fullscreen nativo può non essere disponibile: la modalità proiettore funziona comunque
+          }
+          showToast('Modalità Proiettore attiva — tocca "Mostra Controlli" in alto a destra');
+        } else {
+          try {
+            if (document.fullscreenElement && document.exitFullscreen) {
+              await document.exitFullscreen();
+            }
+          } catch (_) {}
+          showToast('Controlli ripristinati');
+        }
+
+        syncUI();
+        resizeStage();
+      }
+
+      // Gestione Preset in localStorage
+      function loadPresetsFromStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function savePresetsToStorage(list) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        } catch (_) {
+          showToast('Impossibile salvare in memoria locale');
+        }
+      }
+
+      function renderPresetsList() {
+        const list = loadPresetsFromStorage();
+        const container = document.getElementById('presetList');
+        document.getElementById('presetCountBadge').textContent = `${list.length}`;
+
+        if (list.length === 0) {
+          container.innerHTML = '<p class="text-xs text-gray-500 italic py-2">Nessun preset salvato ancora.</p>';
+          return;
+        }
+
+        container.innerHTML = '';
+        list.forEach((item, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 p-2 rounded-xl bg-black/35 border border-white/10';
+
+          const info = document.createElement('div');
+          info.className = 'min-w-0';
+          info.innerHTML = `
+            <div class="text-xs font-semibold text-white truncate">${escapeHtml(item.name)}</div>
+            <div class="text-[11px] text-gray-400 truncate">${SHAPE_LABELS[item.shapeType] || 'Forma'} · ${VISUAL_LABELS[item.visualType] || 'Effetto'}</div>
+          `;
+
+          const actions = document.createElement('div');
+          actions.className = 'flex items-center gap-1.5 shrink-0';
+
+          const loadBtn = document.createElement('button');
+          loadBtn.className = 'px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 text-xs font-semibold transition active:scale-95';
+          loadBtn.textContent = 'Carica';
+          loadBtn.addEventListener('click', () => {
+            state.shapeType = item.shapeType || 'pine5';
+            state.points = Array.isArray(item.points) && item.points.length >= 3
+              ? item.points.map(p => ({ x: p.x, y: p.y }))
+              : SHAPE_TEMPLATES[state.shapeType].map(p => ({ ...p }));
+            state.blackMask = item.blackMask !== undefined ? item.blackMask : true;
+            state.blackThreshold = item.blackThreshold !== undefined ? item.blackThreshold : 28;
+            state.brightness = item.brightness !== undefined ? item.brightness : 110;
+            state.visualType = item.visualType === 'media' ? 'snow' : (item.visualType || 'snow');
+            state.palette = item.palette || 'gold';
+            state.speed = item.speed || 1.0;
+            state.strokes = Array.isArray(item.strokes) ? item.strokes : [];
+            syncUI();
+            showToast(`Preset "${item.name}" caricato`);
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.className = 'px-2 py-1 rounded-lg bg-red-950/50 hover:bg-red-900/60 text-red-200 border border-red-500/30 text-xs transition active:scale-95';
+          delBtn.textContent = '✕';
+          delBtn.title = 'Elimina preset';
+          delBtn.addEventListener('click', () => {
+            const updated = loadPresetsFromStorage().filter((_, i) => i !== idx);
+            savePresetsToStorage(updated);
+            renderPresetsList();
+            showToast('Preset eliminato');
+          });
+
+          actions.appendChild(loadBtn);
+          actions.appendChild(delBtn);
+          row.appendChild(info);
+          row.appendChild(actions);
+          container.appendChild(row);
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // Collega tutti gli eventi UI
+      function bindEvents() {
+        window.addEventListener('resize', resizeStage);
+        window.addEventListener('pointermove', handlePointerMove, { passive: false });
+        window.addEventListener('pointerup', handlePointerUp);
+        window.addEventListener('pointercancel', handlePointerUp);
+        stageContainer.addEventListener('pointerdown', handlePointerDownOnStage);
+
+        // Tabs
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const target = btn.dataset.tab;
+            document.querySelectorAll('.tab-btn').forEach(b => {
+              const isAct = b.dataset.tab === target;
+              b.className = isAct
+                ? 'tab-btn py-2 px-1 rounded-xl text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 transition bg-studio-card text-amber-300 border border-amber-400/30'
+                : 'tab-btn py-2 px-1 rounded-xl text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 transition text-gray-400 hover:text-gray-200 hover:bg-white/5';
+            });
+            document.querySelectorAll('.tab-content').forEach(sec => {
+              sec.classList.toggle('hidden', sec.id !== `tab-${target}`);
+            });
+          });
+        });
+
+        // Forme di mapping
+        document.querySelectorAll('.shape-btn').forEach(btn => {
+          btn.addEventListener('click', () => setShape(btn.dataset.shape));
+        });
+
+        document.getElementById('resetShapeBtn').addEventListener('click', () => setShape(state.shapeType));
+        document.getElementById('nudgeCenterBtn').addEventListener('click', centerPoints);
+
+        // Toggle vertici in header
+        document.getElementById('toggleHandlesBtn').addEventListener('click', () => {
+          state.showHandles = !state.showHandles;
+          syncUI();
+        });
+
+        // Modalità proiettore
+        document.getElementById('projectorModeBtn').addEventListener('click', () => setProjectorMode(true));
+        document.getElementById('exitProjectorFab').addEventListener('click', () => setProjectorMode(false));
+
+        // Maschera nero, guida, soglia e luminosità
+        document.getElementById('blackMaskToggle').addEventListener('change', (e) => {
+          state.blackMask = e.target.checked;
+          syncUI();
+        });
+
+        document.getElementById('guideToggle').addEventListener('change', (e) => {
+          state.showGuide = e.target.checked;
+          syncUI();
+        });
+
+        document.getElementById('blackThresholdSlider').addEventListener('input', (e) => {
+          state.blackThreshold = parseInt(e.target.value, 10);
+          syncUI();
+        });
+
+        document.getElementById('brightnessSlider').addEventListener('input', (e) => {
+          state.brightness = parseInt(e.target.value, 10);
+          syncUI();
+        });
+
+        // Visual natalizi
+        document.querySelectorAll('.visual-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.visualType = btn.dataset.visual;
+            syncUI();
+          });
+        });
+
+        document.getElementById('speedSlider').addEventListener('input', (e) => {
+          state.speed = parseFloat(e.target.value);
+          syncUI();
+        });
+
+        document.querySelectorAll('.palette-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.palette = btn.dataset.palette;
+            syncUI();
+          });
+        });
+
+        // Upload immagine o video
+        const mediaInput = document.getElementById('mediaFileInput');
+        const clearMediaBtn = document.getElementById('clearMediaBtn');
+        const mediaStatus = document.getElementById('mediaStatus');
+
+        mediaInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+
+          const url = URL.createObjectURL(file);
+          if (file.type.startsWith('video/')) {
+            const vid = document.createElement('video');
+            vid.src = url;
+            vid.loop = true;
+            vid.muted = true;
+            vid.playsInline = true;
+            vid.autoplay = true;
+            vid.play().catch(() => {});
+            state.customMedia = { kind: 'video', el: vid, name: file.name };
+          } else {
+            const img = new Image();
+            img.src = url;
+            state.customMedia = { kind: 'image', el: img, name: file.name };
+          }
+
+          state.visualType = 'media';
+          mediaStatus.textContent = file.name;
+          clearMediaBtn.classList.remove('hidden');
+          syncUI();
+          showToast(`Caricato: ${file.name}`);
+        });
+
+        clearMediaBtn.addEventListener('click', () => {
+          state.customMedia = null;
+          state.visualType = 'snow';
+          mediaInput.value = '';
+          mediaStatus.textContent = 'Nessun file';
+          clearMediaBtn.classList.add('hidden');
+          syncUI();
+          showToast('Ripristinate animazioni natalizie');
+        });
+
+        // Disegno libero & timbri
+        document.getElementById('drawModeToggle').addEventListener('change', (e) => {
+          state.drawMode = e.target.checked;
+          if (state.drawMode) {
+            showToast('Pennello attivo: disegna sullo stage');
+          }
+          syncUI();
+        });
+
+        document.querySelectorAll('.pen-color').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.penColor = btn.dataset.pen;
+            syncUI();
+          });
+        });
+
+        document.getElementById('penSizeSlider').addEventListener('input', (e) => {
+          state.penSize = parseInt(e.target.value, 10);
+          syncUI();
+        });
+
+        document.getElementById('stampStarBtn').addEventListener('click', () => addStamp('star'));
+        document.getElementById('stampTreeBtn').addEventListener('click', () => addStamp('tree'));
+        document.getElementById('stampHeartBtn').addEventListener('click', () => addStamp('flake'));
+
+        const undoAction = () => {
+          if (state.strokes.length > 0) {
+            state.strokes.pop();
+            syncUI();
+            showToast('Ultimo tratto annullato');
+          }
+        };
+        const clearAction = () => {
+          state.strokes = [];
+          syncUI();
+          showToast('Disegno cancellato');
+        };
+
+        document.getElementById('undoStrokeBtn').addEventListener('click', undoAction);
+        document.getElementById('undoStrokeBtn2').addEventListener('click', undoAction);
+        document.getElementById('clearDrawBtn').addEventListener('click', clearAction);
+        document.getElementById('clearDrawBtn2').addEventListener('click', clearAction);
+
+        // Salvataggio preset
+        document.getElementById('savePresetBtn').addEventListener('click', () => {
+          const input = document.getElementById('presetNameInput');
+          const name = (input.value || '').trim() || `Pino Preset ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`;
+          const list = loadPresetsFromStorage();
+
+          list.unshift({
+            name,
+            shapeType: state.shapeType,
+            points: state.points.map(p => ({ x: p.x, y: p.y })),
+            blackMask: state.blackMask,
+            blackThreshold: state.blackThreshold,
+            brightness: state.brightness,
+            visualType: state.visualType,
+            palette: state.palette,
+            speed: state.speed,
+            strokes: state.strokes,
+          });
+
+          savePresetsToStorage(list.slice(0, 20));
+          input.value = '';
+          renderPresetsList();
+          showToast(`Salvato "${name}"`);
+        });
+      }
+
+      // Avvio applicazione
+      window.addEventListener('DOMContentLoaded', () => {
+        initParticles();
+        bindEvents();
+        renderPresetsList();
+        syncUI();
+        resizeStage();
+        requestAnimationFrame(renderLoop);
+      });
+    })();
+  </script>
+</body>
+</html>

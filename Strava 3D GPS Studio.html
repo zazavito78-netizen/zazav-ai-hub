@@ -1,0 +1,1901 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Strava 3D GPS Studio — Mappe Satellitari 3D & Analisi GPX</title>
+
+  <!-- Font Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- MapLibre GL JS per mappa 3D reale con rilievo DEM, Satellite Ibrido & Flyover -->
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
+  <!-- Chart.js per grafici sincronizzati -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            strava: {
+              DEFAULT: '#FC4C02',
+              hover: '#E34402',
+              light: '#FFF3ED'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    #map-3d-container {
+      width: 100%;
+      height: 100%;
+    }
+    .maplibregl-ctrl-attrib {
+      font-size: 10px !important;
+      background: rgba(15, 23, 42, 0.72) !important;
+      color: #cbd5e1 !important;
+      border-radius: 8px 0 0 0;
+    }
+    .maplibregl-ctrl-attrib a {
+      color: #f8fafc !important;
+    }
+    /* Slider riproduzione stile Strava */
+    input[type="range"].strava-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+    }
+    input[type="range"].strava-slider::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: rgba(148, 163, 184, 0.35);
+    }
+    input[type="range"].strava-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #FC4C02;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      margin-top: -6px;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].strava-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    /* Marker atleta pulsante sulla mappa 3D */
+    .athlete-marker-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: #FC4C02;
+      border: 3.5px solid #ffffff;
+      box-shadow: 0 0 0 6px rgba(252, 76, 2, 0.32), 0 4px 12px rgba(0, 0, 0, 0.45);
+      transition: transform 0.1s linear;
+    }
+    .start-pin {
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #10b981;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+    }
+    .end-pin {
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: #0f172a;
+      color: #ffffff;
+      border: 2.5px solid #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- Overlay globale Drag & Drop GPX/KML/TCX/GeoJSON -->
+  <div id="dropzone-overlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-6 pointer-events-none">
+    <div class="border-2 border-dashed border-[#FC4C02] bg-slate-900/95 rounded-3xl p-10 max-w-lg w-full text-center text-white shadow-2xl">
+      <div class="w-16 h-16 rounded-2xl bg-[#FC4C02]/20 text-[#FC4C02] flex items-center justify-center mx-auto mb-4">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+        </svg>
+      </div>
+      <h3 class="text-xl font-extrabold">Rilascia qui il tuo file GPS</h3>
+      <p class="text-sm text-slate-300 mt-2">
+        Supporta <span class="font-bold text-white">.GPX</span>, <span class="font-bold text-white">.KML</span>, <span class="font-bold text-white">.TCX</span> e <span class="font-bold text-white">.GeoJSON</span> per la visualizzazione immediata su Mappa Satellitare 3D.
+      </p>
+    </div>
+  </div>
+
+  <!-- Toast notifiche -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-md w-full px-3 sm:px-0 pointer-events-none"></div>
+
+  <!-- Navbar stile Strava -->
+  <header class="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-[1520px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-[#FC4C02] flex items-center justify-center text-white font-extrabold shadow-sm shadow-[#FC4C02]/30">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M14 7h7v7" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold tracking-tight text-lg sm:text-xl text-slate-900 dark:text-white">
+              STRAVA <span class="text-[#FC4C02]">3D</span>
+            </span>
+            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FC4C02]/10 text-[#FC4C02]">
+              Satellite & Terrain 3D
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
+            Mappa Satellitare 3D ad alta definizione, importazione GPX/KML/TCX e telemetria
+          </p>
+        </div>
+      </div>
+
+      <!-- Azioni principali GPX -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <!-- Pulsante Carica GPX (usa input senza accept restrittivo su mobile/macOS così i .gpx sono sempre selezionabili) -->
+        <button id="trigger-gpx-upload-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#FC4C02] hover:bg-[#E34402] text-white transition shadow-sm shadow-[#FC4C02]/25">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>Carica GPX</span>
+        </button>
+        <input id="gpx-file-input" type="file" class="hidden" />
+
+        <!-- Importa da testo XML GPX o Scarica GPX di prova -->
+        <button id="open-paste-gpx-btn" type="button" title="Incolla XML GPX o scarica GPX di test" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition">
+          <svg class="w-4 h-4 text-[#FC4C02] shrink-0" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <span class="hidden md:inline">Incolla / Test GPX</span>
+        </button>
+
+        <button id="theme-toggle-btn" type="button" aria-label="Cambia tema" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+          <svg class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <svg class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Striscia KPI Globali -->
+  <section class="max-w-[1520px] w-full mx-auto px-3 sm:px-6 pt-4">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Distanza Totale Feed</p>
+        <p id="kpi-total-distance" class="text-xl sm:text-2xl font-extrabold mt-1 text-slate-900 dark:text-white">0,0 km</p>
+      </div>
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Dislivello Positivo (D+)</p>
+        <p id="kpi-total-elevation" class="text-xl sm:text-2xl font-extrabold mt-1 text-[#FC4C02]">0 m</p>
+      </div>
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Tempo in Movimento</p>
+        <p id="kpi-total-time" class="text-xl sm:text-2xl font-extrabold mt-1 text-slate-900 dark:text-white">0h 00m</p>
+      </div>
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Attività Salvate</p>
+        <p id="kpi-activity-count" class="text-xl sm:text-2xl font-extrabold mt-1 text-slate-900 dark:text-white">0</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Layout Principale: Feed Attività a sinistra + Mappa Satellitare 3D & Telemetria a destra -->
+  <main class="max-w-[1520px] w-full mx-auto px-3 sm:px-6 py-4 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+    <!-- COLONNA SINISTRA: Feed Attività & Area Drag & Drop -->
+    <aside class="lg:col-span-4 xl:col-span-3 flex flex-col gap-3">
+      <!-- Box rapido trascina file GPX -->
+      <div id="sidebar-drop-box" class="cursor-pointer bg-white dark:bg-slate-900 hover:border-[#FC4C02] rounded-2xl p-3.5 border-2 border-dashed border-slate-300 dark:border-slate-700 transition group">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-[#FC4C02]/10 text-[#FC4C02] flex items-center justify-center shrink-0 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+          </div>
+          <div>
+            <p class="text-xs font-bold text-slate-900 dark:text-white">Importa Traccia GPS</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Clicca o trascina file .GPX, .KML, .TCX, .GeoJSON</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Filtri sport -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <h2 class="font-bold text-sm flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-[#FC4C02]"></span>
+            Feed Attività
+          </h2>
+          <button id="download-sample-gpx-btn" type="button" class="text-[11px] font-semibold text-[#FC4C02] hover:underline">
+            Scarica GPX Test
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <button data-sport="all" class="sport-filter-btn active px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#FC4C02] text-white transition shrink-0">Tutte</button>
+          <button data-sport="Ciclismo" class="sport-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 transition shrink-0">Ciclismo</button>
+          <button data-sport="Trail / Trekking" class="sport-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 transition shrink-0">Trekking</button>
+          <button data-sport="Corsa" class="sport-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 transition shrink-0">Corsa</button>
+        </div>
+      </div>
+
+      <!-- Lista attività -->
+      <div id="activity-feed-list" class="flex flex-col gap-3 max-h-[820px] overflow-y-auto pr-0.5"></div>
+    </aside>
+
+    <!-- COLONNA DESTRA: Mappa Satellitare 3D in stile Google Maps + Statistiche Complete + Grafici -->
+    <section class="lg:col-span-8 xl:col-span-9 flex flex-col gap-4">
+
+      <!-- Card Mappa 3D -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+        <!-- Intestazione attività e telemetria live -->
+        <div class="p-4 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="active-sport-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FC4C02]/12 text-[#FC4C02]">Ciclismo</span>
+              <span id="active-date-label" class="text-xs text-slate-500 dark:text-slate-400"></span>
+              <span id="active-location-label" class="text-xs font-medium text-slate-600 dark:text-slate-300"></span>
+            </div>
+            <h1 id="active-activity-title" class="text-lg sm:text-xl font-extrabold mt-1 text-slate-900 dark:text-white">
+              Caricamento attività...
+            </h1>
+          </div>
+
+          <!-- Telemetria istantanea al punto selezionato -->
+          <div class="flex items-center gap-3 sm:gap-5 bg-slate-50 dark:bg-slate-800/80 px-3.5 py-2 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
+            <div>
+              <div class="text-[10px] uppercase font-semibold text-slate-400">Quota</div>
+              <div id="telemetry-ele" class="text-sm font-extrabold text-[#FC4C02]">-- m</div>
+            </div>
+            <div>
+              <div class="text-[10px] uppercase font-semibold text-slate-400">Velocità</div>
+              <div id="telemetry-speed" class="text-sm font-extrabold text-slate-900 dark:text-white">-- km/h</div>
+            </div>
+            <div>
+              <div class="text-[10px] uppercase font-semibold text-slate-400">Distanza</div>
+              <div id="telemetry-dist" class="text-sm font-extrabold text-slate-900 dark:text-white">-- km</div>
+            </div>
+            <div>
+              <div class="text-[10px] uppercase font-semibold text-slate-400">Pendenza</div>
+              <div id="telemetry-grade" class="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">-- %</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Viewport MapLibre GL 3D (Satellite Ibrido, Rilievo 3D, Stradale, Scura) -->
+        <div class="relative w-full h-[410px] sm:h-[510px] bg-slate-900">
+          <div id="map-3d-container"></div>
+
+          <!-- Selettore Stili Mappa in stile Google Maps (in alto a destra) -->
+          <div class="absolute top-3 right-14 z-10 flex flex-wrap items-center gap-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur p-1 rounded-xl shadow-lg border border-slate-200/80 dark:border-slate-700">
+            <button data-map-style="hybrid" class="map-style-btn active px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#FC4C02] text-white transition">
+              Satellite 3D
+            </button>
+            <button data-map-style="terrain" class="map-style-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+              Rilievo 3D
+            </button>
+            <button data-map-style="streets" class="map-style-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+              Stradale 3D
+            </button>
+            <button data-map-style="dark" class="map-style-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+              Notturna
+            </button>
+          </div>
+
+          <!-- Controlli 3D Google Earth / Maps (in basso a destra sopra attribuzioni) -->
+          <div class="absolute bottom-8 right-3 z-10 flex flex-col gap-1.5 items-end">
+            <div class="flex items-center gap-1.5 bg-slate-950/85 backdrop-blur text-white px-2.5 py-1.5 rounded-xl border border-white/15 shadow-lg">
+              <span class="text-[10px] font-semibold text-slate-300">Rilievo 3D:</span>
+              <input id="terrain-exag-slider" type="range" min="1.0" max="2.5" step="0.1" value="1.4" class="w-16 accent-[#FC4C02] cursor-pointer" title="Esagerazione rilievo montuoso" />
+              <span id="terrain-exag-label" class="text-[10px] font-bold text-[#FC4C02] w-7 text-right">1.4x</span>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button id="toggle-2d-3d-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white shadow-lg border border-slate-200/80 dark:border-slate-700 hover:border-[#FC4C02] transition">
+                3D • 62°
+              </button>
+              <button id="fit-track-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white shadow-lg border border-slate-200/80 dark:border-slate-700 hover:border-[#FC4C02] transition">
+                Centra Percorso
+              </button>
+              <button id="flyover-btn" type="button" data-active="false" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-900/90 text-white shadow-lg border border-white/15 hover:border-[#FC4C02] transition flex items-center gap-1.5">
+                <span id="flyover-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                <span>Sorvolo 3D</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Legenda pendenza tracciato in basso a sinistra -->
+          <div class="absolute bottom-3 left-3 z-10 bg-slate-950/80 backdrop-blur text-white px-3 py-1.5 rounded-xl border border-white/10 text-[11px] flex items-center gap-2.5">
+            <span class="font-semibold text-slate-300">Pendenza:</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>Discesa</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Pianura</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#FC4C02]"></span>Salita</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-600"></span>Ripida &gt;8%</span>
+          </div>
+        </div>
+
+        <!-- Barra Riproduzione / Flyover lungo il percorso -->
+        <div class="p-3.5 sm:px-5 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="play-pause-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#FC4C02] hover:bg-[#E34402] text-white transition shadow-sm shadow-[#FC4C02]/25 min-w-[110px]">
+              <svg id="play-icon" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+              <svg id="pause-icon" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+              </svg>
+              <span id="play-btn-label">Riproduci</span>
+            </button>
+
+            <button id="replay-speed-btn" type="button" class="px-2.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#FC4C02] transition">
+              1x
+            </button>
+          </div>
+
+          <div class="flex-1 flex items-center gap-3">
+            <input id="track-scrubber" type="range" min="0" max="100" value="0" step="0.1" class="strava-slider w-full" aria-label="Avanzamento lungo il percorso GPS" />
+            <span id="track-progress-pct" class="text-xs font-bold text-slate-600 dark:text-slate-300 w-11 text-right shrink-0">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pannello Statistiche Dettagliate stile Strava -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200/80 dark:border-slate-800">
+          <div class="text-[10px] uppercase font-semibold text-slate-400">Distanza</div>
+          <div id="stat-dist" class="text-sm font-extrabold mt-0.5">--</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200/80 dark:border-slate-800">
+          <div class="text-[10px] uppercase font-semibold text-slate-400">Dislivello D+</div>
+          <div id="stat-elev-gain" class="text-sm font-extrabold text-[#FC4C02] mt-0.5">--</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200/80 dark:border-slate-800">
+          <div class="text-[10px] uppercase font-semibold text-slate-400">Tempo Mov.</div>
+          <div id="stat-time" class="text-sm font-extrabold mt-0.5">--</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200/80 dark:border-slate-800">
+          <div class="text-[10px] uppercase font-semibold text-slate-400">Vel. Media</div>
+          <div id="stat-avg-speed" class="text-sm font-extrabold mt-0.5">--</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200/80 dark:border-slate-800">
+          <div class="text-[10px] uppercase font-semibold text-slate-400">Vel. Max</div>
+          <div id="stat-max-speed" class="text-sm font-extrabold mt-0.5">--</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200/80 dark:border-slate-800">
+          <div class="text-[10px] uppercase font-semibold text-slate-400">Pendenza Max</div>
+          <div id="stat-max-grade" class="text-sm font-extrabold mt-0.5">--</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200/80 dark:border-slate-800">
+          <div class="text-[10px] uppercase font-semibold text-slate-400">Quota Min/Max</div>
+          <div id="stat-ele-range" class="text-sm font-extrabold mt-0.5">--</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200/80 dark:border-slate-800">
+          <div class="text-[10px] uppercase font-semibold text-slate-400">Calorie Stimate</div>
+          <div id="stat-calories" class="text-sm font-extrabold mt-0.5">--</div>
+        </div>
+      </div>
+
+      <!-- Grafici Sincronizzati: Profilo Altimetrico e Velocità -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Profilo Altimetrico (m s.l.m.)</h3>
+            <span id="elev-range-label" class="text-[11px] font-medium text-slate-500 dark:text-slate-400"></span>
+          </div>
+          <div class="relative h-44 w-full">
+            <canvas id="elevation-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Andamento Velocità (km/h)</h3>
+            <span id="speed-avg-label" class="text-[11px] font-medium text-slate-500 dark:text-slate-400"></span>
+          </div>
+          <div class="relative h-44 w-full">
+            <canvas id="speed-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Modale Importazione Rapida XML GPX / KML / GeoJSON -->
+  <div id="paste-gpx-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-5 border border-slate-200 dark:border-slate-800 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">Importa GPX / KML / GeoJSON</h3>
+        <button id="close-paste-modal-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">
+        Seleziona un file dal tuo dispositivo oppure incolla direttamente il contenuto XML di un file <strong>.gpx</strong>, <strong>.kml</strong> o <strong>.tcx</strong>.
+      </p>
+
+      <div class="flex flex-wrap gap-2 mb-3">
+        <button id="modal-select-file-btn" type="button" class="px-3 py-2 rounded-xl text-xs font-bold bg-[#FC4C02] hover:bg-[#E34402] text-white transition">
+          Scegli File dal Dispositivo
+        </button>
+        <button id="modal-download-sample-btn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+          Scarica GPX di Esempio (.gpx)
+        </button>
+      </div>
+
+      <form id="paste-gpx-form" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Sport dell'attività</label>
+          <select id="import-sport-select" class="w-full px-3 py-2 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <option value="Ciclismo">Ciclismo</option>
+            <option value="Trail / Trekking">Trail / Trekking</option>
+            <option value="Corsa">Corsa</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Contenuto GPX / KML / GeoJSON</label>
+          <textarea id="raw-gpx-textarea" rows="6" placeholder='<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1">...</gpx>' class="w-full px-3 py-2 rounded-xl text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#FC4C02]"></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" id="cancel-paste-modal-btn" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">Chiudi</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-[#FC4C02] hover:bg-[#E34402] text-white shadow-sm">Elabora e Apri in 3D</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * STRAVA 3D GPS STUDIO — MAPPA SATELLITARE 3D & PARSER UNIVERSALE GPX/KML/TCX
+     * ============================================================================
+     */
+
+    const STORAGE_KEY = 'strava_3d_studio_activities_v2';
+
+    // ------------------------- 1. UTILITÀ GEOGRAFICHE & CALCOLI -------------------------
+    function toRad(deg) {
+      return (deg * Math.PI) / 180;
+    }
+
+    function toDeg(rad) {
+      return (rad * 180) / Math.PI;
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function computeBearing(lat1, lon1, lat2, lon2) {
+      const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+      const x =
+        Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+        Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function formatDuration(seconds) {
+      const s = Math.max(0, Math.round(seconds));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+      const sec = s % 60;
+      return `${m}m ${String(sec).padStart(2, '0')}s`;
+    }
+
+    function parseLocaleFloat(val) {
+      if (val === null || val === undefined) return NaN;
+      const cleaned = String(val).trim().replace(',', '.');
+      return parseFloat(cleaned);
+    }
+
+    /**
+     * Elabora e normalizza i punti GPS calcolando distanza cumulativa, dislivello D+,
+     * pendenza locale, velocità istantanea, velocità massima e calorie stimate.
+     */
+    function processTrackPoints(rawPoints, sport = 'Ciclismo') {
+      const validRaw = (rawPoints || []).filter(
+        (p) => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon)) &&
+               Math.abs(Number(p.lat)) <= 90 && Math.abs(Number(p.lon)) <= 180
+      );
+
+      if (validRaw.length < 2) {
+        throw new Error('Il tracciato deve contenere almeno 2 coordinate GPS valide.');
+      }
+
+      // Sottocampionamento intelligente se il GPX ha > 2500 punti per mantenere fluido il 3D
+      const step = validRaw.length > 2500 ? Math.ceil(validRaw.length / 2500) : 1;
+      const sampled = validRaw.filter((_, idx) => idx % step === 0 || idx === validRaw.length - 1);
+
+      const defaultSpeedKmh = sport === 'Ciclismo' ? 22.0 : sport === 'Corsa' ? 11.2 : 4.6;
+      let totalDistM = 0;
+      let elevGainM = 0;
+      let totalTimeSec = 0;
+
+      const points = sampled.map((pt, idx) => {
+        const lat = Number(pt.lat);
+        const lon = Number(pt.lon);
+        const ele = Number.isFinite(Number(pt.ele)) ? Number(pt.ele) : 0;
+
+        let segDistM = 0;
+        let segTimeSec = 0;
+        let gradePct = 0;
+
+        if (idx > 0) {
+          const prev = sampled[idx - 1];
+          const prevEle = Number.isFinite(Number(prev.ele)) ? Number(prev.ele) : 0;
+          segDistM = haversineMeters(Number(prev.lat), Number(prev.lon), lat, lon);
+          totalDistM += segDistM;
+
+          const dEle = ele - prevEle;
+          if (dEle > 0.3) elevGainM += dEle;
+          if (segDistM > 2) {
+            gradePct = Math.max(-35, Math.min(35, (dEle / segDistM) * 100));
+          }
+
+          if (Number.isFinite(Number(pt.timeSec)) && Number.isFinite(Number(prev.timeSec)) && Number(pt.timeSec) > Number(prev.timeSec)) {
+            segTimeSec = Math.max(0.5, Number(pt.timeSec) - Number(prev.timeSec));
+          } else {
+            const gradeFactor = sport === 'Ciclismo'
+              ? Math.max(0.42, Math.min(1.65, 1 - gradePct * 0.045))
+              : Math.max(0.5, Math.min(1.35, 1 - gradePct * 0.025));
+            const speedMs = ((defaultSpeedKmh * gradeFactor) * 1000) / 3600;
+            segTimeSec = segDistM / Math.max(1.0, speedMs);
+          }
+          totalTimeSec += segTimeSec;
+        }
+
+        const rawSpeedKmh = segTimeSec > 0 && segDistM > 0 ? (segDistM / segTimeSec) * 3.6 : defaultSpeedKmh;
+
+        return {
+          lat,
+          lon,
+          ele,
+          cumDistKm: totalDistM / 1000,
+          speedKmh: Math.min(95, Math.max(1.2, rawSpeedKmh)),
+          gradePct,
+          timeSec: totalTimeSec
+        };
+      });
+
+      // Smussatura finestra mobile per velocità e pendenza
+      const smoothed = points.map((p, i) => {
+        const win = points.slice(Math.max(0, i - 2), Math.min(points.length, i + 3));
+        const avgSpd = win.reduce((s, item) => s + item.speedKmh, 0) / win.length;
+        const avgGrd = win.reduce((s, item) => s + item.gradePct, 0) / win.length;
+        return {
+          ...p,
+          speedKmh: Number(avgSpd.toFixed(1)),
+          gradePct: Number(avgGrd.toFixed(1))
+        };
+      });
+
+      const totalDistKm = totalDistM / 1000;
+      const avgSpeedKmh = totalTimeSec > 0 ? totalDistKm / (totalTimeSec / 3600) : defaultSpeedKmh;
+      const maxSpeedKmh = Math.max(...smoothed.map(p => p.speedKmh));
+      const maxGradePct = Math.max(...smoothed.map(p => p.gradePct));
+      const minEle = Math.min(...smoothed.map(p => p.ele));
+      const maxEle = Math.max(...smoothed.map(p => p.ele));
+      const calories = Math.round(totalDistKm * (sport === 'Ciclismo' ? 32 : 68) + elevGainM * 0.45);
+
+      return {
+        points: smoothed,
+        stats: {
+          distanceKm: Number(totalDistKm.toFixed(2)),
+          elevationGainM: Math.round(elevGainM),
+          movingTimeSec: Math.round(totalTimeSec),
+          avgSpeedKmh: Number(avgSpeedKmh.toFixed(1)),
+          maxSpeedKmh: Number(maxSpeedKmh.toFixed(1)),
+          maxGradePct: Number(maxGradePct.toFixed(1)),
+          minEle: Math.round(minEle),
+          maxEle: Math.round(maxEle),
+          calories
+        }
+      };
+    }
+
+    // ------------------------- 2. PARSER UNIVERSALE GPX / KML / TCX / GEOJSON -------------------------
+    /**
+     * Parser tollerante agli errori e indipendente dai namespace XML:
+     * Supporta .gpx (trkpt, rtept, wpt), .tcx (Trackpoint), .kml (coordinates) e .geojson.
+     */
+    function parseAnyGpsContent(rawText, fileName = '') {
+      const trimmed = (rawText || '').replace(/^\uFEFF/, '').trim();
+      if (!trimmed) {
+        throw new Error('Il file selezionato è vuoto.');
+      }
+
+      // 1. Tentativo JSON / GeoJSON
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        const data = JSON.parse(trimmed);
+        const name =
+          (data.properties && data.properties.name) ||
+          (data.features && data.features[0] && data.features[0].properties && data.features[0].properties.name) ||
+          fileName.replace(/\.[^.]+$/, '') ||
+          'Traccia GeoJSON';
+
+        let coords = [];
+        const extract = (g) => {
+          if (!g) return;
+          if (g.type === 'LineString' && Array.isArray(g.coordinates)) coords.push(...g.coordinates);
+          else if (g.type === 'MultiLineString' && Array.isArray(g.coordinates)) coords.push(...g.coordinates.flat());
+          else if (g.type === 'Feature' && g.geometry) extract(g.geometry);
+          else if (g.type === 'FeatureCollection' && Array.isArray(g.features)) g.features.forEach(extract);
+        };
+        extract(data);
+
+        if (coords.length < 2) {
+          throw new Error('Nessuna geometria LineString valida trovata nel GeoJSON.');
+        }
+
+        const rawPoints = coords.map((c) => ({
+          lon: Number(c[0]),
+          lat: Number(c[1]),
+          ele: Number.isFinite(Number(c[2])) ? Number(c[2]) : 0
+        }));
+
+        return { name, rawPoints };
+      }
+
+      // 2. Parsing XML tollerante (GPX, KML, TCX)
+      const parser = new DOMParser();
+      let doc = parser.parseFromString(trimmed, 'application/xml');
+      if (doc.querySelector('parsererror')) {
+        // Fallback text/html se ci sono entità XML non dichiarate
+        doc = parser.parseFromString(trimmed, 'text/html');
+      }
+
+      const getByLocalName = (root, localName) => {
+        const all = root.getElementsByTagName('*');
+        const res = [];
+        const target = localName.toLowerCase();
+        for (let i = 0; i < all.length; i++) {
+          if (all[i].localName && all[i].localName.toLowerCase() === target) {
+            res.push(all[i]);
+          }
+        }
+        return res;
+      };
+
+      const getChildText = (el, localName) => {
+        const found = getByLocalName(el, localName);
+        return found.length > 0 && found[0].textContent ? found[0].textContent.trim() : null;
+      };
+
+      // Rileva KML (<coordinates>lon,lat,ele ...</coordinates>)
+      const kmlCoords = getByLocalName(doc, 'coordinates');
+      if (kmlCoords.length > 0) {
+        const nameEl = getByLocalName(doc, 'name')[0];
+        const name = (nameEl && nameEl.textContent.trim()) || fileName.replace(/\.[^.]+$/, '') || 'Traccia KML';
+        const rawPoints = [];
+        kmlCoords.forEach((node) => {
+          const tuples = node.textContent.trim().split(/\s+/);
+          tuples.forEach((tuple) => {
+            const parts = tuple.split(',');
+            if (parts.length >= 2) {
+              const lon = parseLocaleFloat(parts[0]);
+              const lat = parseLocaleFloat(parts[1]);
+              const ele = parts.length >= 3 ? parseLocaleFloat(parts[2]) : 0;
+              if (Number.isFinite(lat) && Number.isFinite(lon)) {
+                rawPoints.push({ lat, lon, ele: Number.isFinite(ele) ? ele : 0 });
+              }
+            }
+          });
+        });
+        if (rawPoints.length >= 2) {
+          return { name, rawPoints };
+        }
+      }
+
+      // Rileva TCX (<Trackpoint><Position><LatitudeDegrees>...))
+      const tcxPts = getByLocalName(doc, 'Trackpoint');
+      if (tcxPts.length >= 2) {
+        const idEl = getByLocalName(doc, 'Id')[0];
+        const name = (idEl && idEl.textContent.trim()) || fileName.replace(/\.[^.]+$/, '') || 'Attività TCX';
+        let startMs = null;
+        const rawPoints = [];
+        tcxPts.forEach((tp) => {
+          const lat = parseLocaleFloat(getChildText(tp, 'LatitudeDegrees'));
+          const lon = parseLocaleFloat(getChildText(tp, 'LongitudeDegrees'));
+          const ele = parseLocaleFloat(getChildText(tp, 'AltitudeMeters'));
+          const timeStr = getChildText(tp, 'Time');
+          let timeSec;
+          if (timeStr) {
+            const ms = Date.parse(timeStr);
+            if (!Number.isNaN(ms)) {
+              if (startMs === null) startMs = ms;
+              timeSec = (ms - startMs) / 1000;
+            }
+          }
+          if (Number.isFinite(lat) && Number.isFinite(lon)) {
+            rawPoints.push({ lat, lon, ele: Number.isFinite(ele) ? ele : 0, timeSec });
+          }
+        });
+        if (rawPoints.length >= 2) {
+          return { name, rawPoints };
+        }
+      }
+
+      // Rileva GPX (<trkpt>, <rtept> o <wpt>)
+      let gpxNodes = getByLocalName(doc, 'trkpt');
+      if (gpxNodes.length < 2) gpxNodes = getByLocalName(doc, 'rtept');
+      if (gpxNodes.length < 2) gpxNodes = getByLocalName(doc, 'wpt');
+
+      if (gpxNodes.length >= 2) {
+        const nameNodes = getByLocalName(doc, 'name');
+        const name = (nameNodes.length > 0 && nameNodes[0].textContent.trim())
+          ? nameNodes[0].textContent.trim()
+          : (fileName.replace(/\.[^.]+$/, '') || 'Percorso GPX');
+
+        let startMs = null;
+        const rawPoints = [];
+
+        gpxNodes.forEach((pt) => {
+          const lat = parseLocaleFloat(pt.getAttribute('lat'));
+          const lon = parseLocaleFloat(pt.getAttribute('lon'));
+          const eleVal = parseLocaleFloat(getChildText(pt, 'ele'));
+          const timeStr = getChildText(pt, 'time');
+
+          let timeSec;
+          if (timeStr) {
+            const ms = Date.parse(timeStr);
+            if (!Number.isNaN(ms)) {
+              if (startMs === null) startMs = ms;
+              timeSec = (ms - startMs) / 1000;
+            }
+          }
+
+          if (Number.isFinite(lat) && Number.isFinite(lon)) {
+            rawPoints.push({
+              lat,
+              lon,
+              ele: Number.isFinite(eleVal) ? eleVal : 0,
+              timeSec
+            });
+          }
+        });
+
+        if (rawPoints.length >= 2) {
+          return { name, rawPoints };
+        }
+      }
+
+      throw new Error('Formato non riconosciuto o meno di 2 punti GPS validi nel file.');
+    }
+
+    // ------------------------- 3. PERCORSI ITALIANI PRECARICATI REALISTICI -------------------------
+    function createPresetActivities() {
+      // 1. Passo dello Stelvio (tornanti reali attorno a 46.5286, 10.4531)
+      const stelvioWaypoints = [
+        [46.4692, 10.3712, 1225], [46.4755, 10.3780, 1310], [46.4820, 10.3865, 1420],
+        [46.4890, 10.3950, 1540], [46.4945, 10.4020, 1660], [46.4980, 10.4095, 1785],
+        [46.5035, 10.4160, 1910], [46.5090, 10.4210, 2035], [46.5125, 10.4285, 2155],
+        [46.5165, 10.4335, 2280], [46.5210, 10.4390, 2410], [46.5245, 10.4455, 2540],
+        [46.5270, 10.4500, 2660], [46.5286, 10.4531, 2758]
+      ];
+      const stelvioRaw = interpolateWaypoints(stelvioWaypoints, 120);
+
+      // 2. Sentiero degli Dei - Costiera Amalfitana (Bomerano -> Nocelle/Positano)
+      const amalfiWaypoints = [
+        [40.6258, 14.5458, 635], [40.6235, 14.5390, 610], [40.6228, 14.5315, 580],
+        [40.6245, 14.5240, 555], [40.6262, 14.5165, 530], [40.6278, 14.5090, 505],
+        [40.6295, 14.5015, 470], [40.6312, 14.4945, 440], [40.6290, 14.4895, 310],
+        [40.6282, 14.4852, 145]
+      ];
+      const amalfiRaw = interpolateWaypoints(amalfiWaypoints, 100);
+
+      // 3. Sentiero del Ponale — Riva del Garda / Lago di Ledro
+      const gardaWaypoints = [
+        [45.8852, 10.8405, 72], [45.8805, 10.8362, 145], [45.8758, 10.8325, 230],
+        [45.8725, 10.8270, 325], [45.8738, 10.8195, 415], [45.8765, 10.8110, 495],
+        [45.8788, 10.8020, 575], [45.8802, 10.7925, 655]
+      ];
+      const gardaRaw = interpolateWaypoints(gardaWaypoints, 95);
+
+      return [
+        {
+          id: 'preset-stelvio',
+          title: 'Scalata Passo dello Stelvio (da Bormio)',
+          sport: 'Ciclismo',
+          dateLabel: 'Oggi • 07:30',
+          location: 'Bormio — Passo dello Stelvio (SO)',
+          ...processTrackPoints(stelvioRaw, 'Ciclismo')
+        },
+        {
+          id: 'preset-amalfi',
+          title: 'Sentiero degli Dei — Costiera Amalfitana',
+          sport: 'Trail / Trekking',
+          dateLabel: 'Ieri • 09:15',
+          location: 'Agerola — Positano (NA/SA)',
+          ...processTrackPoints(amalfiRaw, 'Trail / Trekking')
+        },
+        {
+          id: 'preset-garda',
+          title: 'Strada del Ponale & Belvedere Lago di Garda',
+          sport: 'Corsa',
+          dateLabel: '3 giorni fa • 17:40',
+          location: 'Riva del Garda — Val di Ledro (TN)',
+          ...processTrackPoints(gardaRaw, 'Corsa')
+        }
+      ];
+    }
+
+    function interpolateWaypoints(waypoints, totalSamples) {
+      const out = [];
+      const segments = waypoints.length - 1;
+      for (let i = 0; i < totalSamples; i++) {
+        const globalT = (i / (totalSamples - 1)) * segments;
+        const segIdx = Math.min(segments - 1, Math.floor(globalT));
+        const localT = globalT - segIdx;
+        const p0 = waypoints[segIdx];
+        const p1 = waypoints[segIdx + 1];
+
+        // Leggera sinuosità naturale di tornante/sentiero
+        const curveOffset = Math.sin(localT * Math.PI) * 0.00055 * (segIdx % 2 === 0 ? 1 : -1);
+        out.push({
+          lat: p0[0] + (p1[0] - p0[0]) * localT + curveOffset,
+          lon: p0[1] + (p1[1] - p0[1]) * localT - curveOffset * 0.8,
+          ele: p0[2] + (p1[2] - p0[2]) * localT
+        });
+      }
+      return out;
+    }
+
+    function generateSampleGpxXml() {
+      const pts = interpolateWaypoints([
+        [46.6122, 12.2950, 2320],
+        [46.6155, 12.3015, 2410],
+        [46.6198, 12.3082, 2455],
+        [46.6230, 12.3010, 2390],
+        [46.6185, 12.2925, 2340],
+        [46.6125, 12.2952, 2320]
+      ], 60);
+
+      const start = Date.now() - 3600 * 1000;
+      const trkptsXml = pts.map((p, idx) => {
+        const iso = new Date(start + idx * 45000).toISOString();
+        return `      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><ele>${p.ele.toFixed(1)}</ele><time>${iso}</time></trkpt>`;
+      }).join('\n');
+
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Strava 3D GPS Studio" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>Giro delle Tre Cime di Lavaredo (GPX Test)</name>
+  </metadata>
+  <trk>
+    <name>Giro delle Tre Cime di Lavaredo (GPX Test)</name>
+    <trkseg>
+${trkptsXml}
+    </trkseg>
+  </trk>
+</gpx>`;
+    }
+
+    // ------------------------- 4. NOTIFICHE TOAST -------------------------
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : type === 'success'
+        ? 'bg-emerald-600 text-white'
+        : 'bg-slate-900 dark:bg-slate-800 text-white border border-white/15';
+
+      el.className = `${colors} px-4 py-3 rounded-xl shadow-xl text-xs sm:text-sm font-medium pointer-events-auto transition-all duration-300`;
+      el.textContent = message;
+      container.appendChild(el);
+
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 4200);
+    }
+
+    // ------------------------- 5. MOTORE MAPPA SATELLITARE 3D (MAPLIBRE GL JS) -------------------------
+    class GoogleStyle3DMap {
+      constructor(containerId) {
+        this.currentStyleKey = 'hybrid';
+        this.exaggeration = 1.4;
+        this.is3D = true;
+        this.flyoverActive = false;
+        this.currentPoints = [];
+        this.mapReady = false;
+
+        this.map = new maplibregl.Map({
+          container: containerId,
+          style: this._buildMapStyle('hybrid'),
+          center: [10.415, 46.50],
+          zoom: 12.2,
+          pitch: 62,
+          bearing: -24,
+          maxPitch: 85,
+          antialias: true
+        });
+
+        // Controlli navigazione 3D e bussola in alto a destra
+        this.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+        this.map.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: 'metric' }), 'bottom-left');
+
+        // Marker Start, Finish e Cursore Atleta 3D
+        const startEl = document.createElement('div');
+        startEl.className = 'start-pin';
+        this.startMarker = new maplibregl.Marker({ element: startEl }).setLngLat([0, 0]);
+
+        const endEl = document.createElement('div');
+        endEl.className = 'end-pin';
+        endEl.textContent = '🏁';
+        this.endMarker = new maplibregl.Marker({ element: endEl }).setLngLat([0, 0]);
+
+        const athleteEl = document.createElement('div');
+        athleteEl.className = 'athlete-marker-dot';
+        this.athleteMarker = new maplibregl.Marker({ element: athleteEl }).setLngLat([0, 0]);
+
+        this.map.on('load', () => {
+          this.mapReady = true;
+          this._setup3DTerrainAndTrackLayers();
+          if (this.currentPoints.length >= 2) {
+            this.renderTrack(this.currentPoints, true);
+          }
+        });
+
+        // Disattiva flyover automatico se l'utente trascina manualmente la mappa
+        this.map.on('dragstart', () => {
+          if (this.flyoverActive) {
+            this.setFlyover(false);
+          }
+        });
+      }
+
+      /**
+       * Costruisce stili ad alta risoluzione senza chiavi API:
+       * - hybrid: Satellite Esri World Imagery + Etichette Stradali/Città/Monti CartoDB + DEM 3D
+       * - terrain: OpenTopoMap topografico + Hillshade + DEM 3D
+       * - streets: Carto Voyager Stradale dettagliato + DEM 3D
+       * - dark: Carto Dark Matter + DEM 3D
+       */
+      _buildMapStyle(styleKey) {
+        const sources = {
+          'terrain-dem': {
+            type: 'raster-dem',
+            tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+            encoding: 'terrarium',
+            tileSize: 256,
+            maxzoom: 15
+          },
+          'hillshade-dem': {
+            type: 'raster-dem',
+            tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+            encoding: 'terrarium',
+            tileSize: 256,
+            maxzoom: 15
+          }
+        };
+
+        const layers = [];
+
+        if (styleKey === 'hybrid') {
+          sources['esri-satellite'] = {
+            type: 'raster',
+            tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+            tileSize: 256,
+            attribution: '© Esri, Maxar, Earthstar Geographics'
+          };
+          sources['hybrid-labels'] = {
+            type: 'raster',
+            tiles: ['https://basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}@2x.png'],
+            tileSize: 256,
+            attribution: '© OpenStreetMap, © CARTO'
+          };
+          layers.push(
+            { id: 'base-satellite', type: 'raster', source: 'esri-satellite' },
+            {
+              id: 'terrain-hillshade',
+              type: 'hillshade',
+              source: 'hillshade-dem',
+              paint: {
+                'hillshade-shadow-color': '#020617',
+                'hillshade-highlight-color': '#ffffff',
+                'hillshade-accent-color': '#0f172a',
+                'hillshade-exaggeration': 0.35
+              }
+            },
+            { id: 'overlay-labels', type: 'raster', source: 'hybrid-labels', paint: { 'raster-opacity': 0.92 } }
+          );
+        } else if (styleKey === 'terrain') {
+          sources['opentopo'] = {
+            type: 'raster',
+            tiles: ['https://tile.opentopomap.org/{z}/{x}/{y}.png'],
+            tileSize: 256,
+            maxzoom: 17,
+            attribution: '© OpenTopoMap (CC-BY-SA)'
+          };
+          layers.push(
+            { id: 'base-topo', type: 'raster', source: 'opentopo' },
+            {
+              id: 'terrain-hillshade',
+              type: 'hillshade',
+              source: 'hillshade-dem',
+              paint: { 'hillshade-exaggeration': 0.45 }
+            }
+          );
+        } else if (styleKey === 'streets') {
+          sources['carto-voyager'] = {
+            type: 'raster',
+            tiles: ['https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png'],
+            tileSize: 256,
+            attribution: '© OpenStreetMap, © CARTO'
+          };
+          layers.push(
+            { id: 'base-streets', type: 'raster', source: 'carto-voyager' },
+            {
+              id: 'terrain-hillshade',
+              type: 'hillshade',
+              source: 'hillshade-dem',
+              paint: { 'hillshade-exaggeration': 0.25 }
+            }
+          );
+        } else {
+          sources['carto-dark'] = {
+            type: 'raster',
+            tiles: ['https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png'],
+            tileSize: 256,
+            attribution: '© OpenStreetMap, © CARTO'
+          };
+          layers.push({ id: 'base-dark', type: 'raster', source: 'carto-dark' });
+        }
+
+        return {
+          version: 8,
+          sources,
+          layers,
+          sky: {
+            'sky-color': styleKey === 'dark' ? '#090d16' : '#7dd3fc',
+            'sky-horizon-blend': 0.35,
+            'horizon-color': styleKey === 'dark' ? '#1e293b' : '#e0f2fe',
+            'horizon-fog-blend': 0.45,
+            'fog-color': styleKey === 'dark' ? '#0f172a' : '#f1f5f9',
+            'fog-ground-blend': 0.15
+          }
+        };
+      }
+
+      _setup3DTerrainAndTrackLayers() {
+        // Attiva il terreno 3D reale
+        this.map.setTerrain({
+          source: 'terrain-dem',
+          exaggeration: this.is3D ? this.exaggeration : 0
+        });
+
+        // Sorgente GeoJSON per la traccia GPS colorata per pendenza
+        if (!this.map.getSource('gps-route-segments')) {
+          this.map.addSource('gps-route-segments', {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] }
+          });
+        }
+
+        // Bordo/alone scuro sottostante per massimo contrasto su immagini satellitari
+        if (!this.map.getLayer('gps-route-casing')) {
+          this.map.addLayer({
+            id: 'gps-route-casing',
+            type: 'line',
+            source: 'gps-route-segments',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: {
+              'line-color': '#090d16',
+              'line-width': 8.5,
+              'line-opacity': 0.78
+            }
+          });
+        }
+
+        // Linea principale colorata per pendenza
+        if (!this.map.getLayer('gps-route-line')) {
+          this.map.addLayer({
+            id: 'gps-route-line',
+            type: 'line',
+            source: 'gps-route-segments',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: {
+              'line-color': ['get', 'color'],
+              'line-width': 5.2,
+              'line-opacity': 0.98
+            }
+          });
+        }
+      }
+
+      setMapStyle(styleKey) {
+        if (this.currentStyleKey === styleKey) return;
+        this.currentStyleKey = styleKey;
+        this.map.setStyle(this._buildMapStyle(styleKey));
+        this.map.once('style.load', () => {
+          this._setup3DTerrainAndTrackLayers();
+          if (this.currentPoints.length >= 2) {
+            this.renderTrack(this.currentPoints, false);
+          }
+        });
+      }
+
+      setExaggeration(val) {
+        this.exaggeration = Number(val);
+        if (this.mapReady && this.is3D) {
+          this.map.setTerrain({ source: 'terrain-dem', exaggeration: this.exaggeration });
+        }
+      }
+
+      toggle2D3D() {
+        this.is3D = !this.is3D;
+        if (this.is3D) {
+          this.map.setTerrain({ source: 'terrain-dem', exaggeration: this.exaggeration });
+          this.map.easeTo({ pitch: 62, duration: 750 });
+        } else {
+          this.setFlyover(false);
+          this.map.setTerrain({ source: 'terrain-dem', exaggeration: 0 });
+          this.map.easeTo({ pitch: 0, bearing: 0, duration: 750 });
+        }
+        return this.is3D;
+      }
+
+      setFlyover(enabled) {
+        this.flyoverActive = Boolean(enabled);
+        const btn = document.getElementById('flyover-btn');
+        const dot = document.getElementById('flyover-dot');
+        if (btn && dot) {
+          btn.dataset.active = String(this.flyoverActive);
+          dot.className = this.flyoverActive
+            ? 'w-2 h-2 rounded-full bg-[#FC4C02] animate-ping'
+            : 'w-2 h-2 rounded-full bg-slate-400';
+        }
+        if (this.flyoverActive && !this.is3D) {
+          this.toggle2D3D();
+        }
+      }
+
+      _gradeToColor(gradePct) {
+        if (gradePct > 8.5) return '#e11d48'; // Salita ripida rosso cremisi
+        if (gradePct > 2.5) return '#FC4C02'; // Salita arancione Strava
+        if (gradePct < -2.5) return '#38bdf8'; // Discesa azzurra
+        return '#10b981'; // Pianura / falsopiano verde smeraldo
+      }
+
+      /**
+       * Disegna il tracciato GPS segmentato per pendenza sulla mappa 3D e centra la vista.
+       */
+      renderTrack(points, fitBounds = true) {
+        this.currentPoints = points;
+        if (!this.mapReady || !points || points.length < 2) return;
+
+        const features = [];
+        for (let i = 0; i < points.length - 1; i++) {
+          const p0 = points[i];
+          const p1 = points[i + 1];
+          features.push({
+            type: 'Feature',
+            properties: {
+              color: this._gradeToColor(p1.gradePct)
+            },
+            geometry: {
+              type: 'LineString',
+              coordinates: [
+                [p0.lon, p0.lat],
+                [p1.lon, p1.lat]
+              ]
+            }
+          });
+        }
+
+        const src = this.map.getSource('gps-route-segments');
+        if (src) {
+          src.setData({ type: 'FeatureCollection', features });
+        }
+
+        const startPt = points[0];
+        const endPt = points[points.length - 1];
+        this.startMarker.setLngLat([startPt.lon, startPt.lat]).addTo(this.map);
+        this.endMarker.setLngLat([endPt.lon, endPt.lat]).addTo(this.map);
+        this.athleteMarker.setLngLat([startPt.lon, startPt.lat]).addTo(this.map);
+
+        if (fitBounds) {
+          this.fitToTrack();
+        }
+      }
+
+      fitToTrack() {
+        if (!this.currentPoints || this.currentPoints.length < 2) return;
+        const bounds = new maplibregl.LngLatBounds();
+        this.currentPoints.forEach((p) => bounds.extend([p.lon, p.lat]));
+        this.map.fitBounds(bounds, {
+          padding: { top: 65, bottom: 75, left: 55, right: 55 },
+          pitch: this.is3D ? 62 : 0,
+          bearing: -20,
+          duration: 1100
+        });
+      }
+
+      /**
+       * Aggiorna la posizione del cursore atleta lungo il percorso e, se il Flyover 3D è attivo,
+       * muove la telecamera dietro l'atleta seguendo l'orientamento reale della traccia.
+       */
+      updateMarkerProgress(frac) {
+        if (!this.currentPoints || this.currentPoints.length < 2) return;
+        const clamped = Math.max(0, Math.min(1, frac));
+        const exact = clamped * (this.currentPoints.length - 1);
+        const i0 = Math.floor(exact);
+        const i1 = Math.min(this.currentPoints.length - 1, i0 + 1);
+        const alpha = exact - i0;
+
+        const p0 = this.currentPoints[i0];
+        const p1 = this.currentPoints[i1];
+        const lon = p0.lon + (p1.lon - p0.lon) * alpha;
+        const lat = p0.lat + (p1.lat - p0.lat) * alpha;
+
+        this.athleteMarker.setLngLat([lon, lat]);
+
+        if (this.flyoverActive && this.mapReady) {
+          const lookAheadIdx = Math.min(this.currentPoints.length - 1, i0 + 4);
+          const targetPt = this.currentPoints[lookAheadIdx];
+          const bearing = computeBearing(lat, lon, targetPt.lat, targetPt.lon);
+
+          this.map.jumpTo({
+            center: [lon, lat],
+            zoom: Math.max(14.2, this.map.getZoom()),
+            pitch: 68,
+            bearing
+          });
+        }
+      }
+    }
+
+    // ------------------------- 6. GRAFICI SINCRONIZZATI (CHART.JS) -------------------------
+    class SynchronizedCharts {
+      constructor(elevCanvas, speedCanvas, onScrubIndex) {
+        this.onScrubIndex = onScrubIndex;
+        this.activeIndex = 0;
+
+        const cursorPlugin = {
+          id: 'activePointCursor',
+          afterDatasetsDraw: (chart) => {
+            const meta = chart.getDatasetMeta(0);
+            const pt = meta && meta.data && meta.data[this.activeIndex];
+            if (!pt) return;
+            const ctx = chart.ctx;
+            const { top, bottom } = chart.chartArea;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(pt.x, top);
+            ctx.lineTo(pt.x, bottom);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#FC4C02';
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+            ctx.fillStyle = '#FC4C02';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+            ctx.restore();
+          }
+        };
+
+        const makeClickHandler = (chart) => (event) => {
+          const elements = chart.getElementsAtEventForMode(event, 'index', { intersect: false }, true);
+          if (elements && elements.length > 0 && typeof this.onScrubIndex === 'function') {
+            this.onScrubIndex(elements[0].index);
+          }
+        };
+
+        this.elevChart = new Chart(elevCanvas, {
+          type: 'line',
+          data: {
+            labels: [],
+            datasets: [{
+              label: 'Quota (m)',
+              data: [],
+              borderColor: '#FC4C02',
+              backgroundColor: 'rgba(252, 76, 2, 0.16)',
+              borderWidth: 2.2,
+              pointRadius: 0,
+              fill: true,
+              tension: 0.25
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            onClick: (e, _el, chart) => makeClickHandler(chart)(e),
+            plugins: {
+              legend: { display: false },
+              tooltip: { mode: 'index', intersect: false }
+            },
+            scales: {
+              x: { ticks: { maxTicksLimit: 6, font: { size: 10 } }, grid: { display: false } },
+              y: { ticks: { maxTicksLimit: 5, font: { size: 10 } } }
+            }
+          },
+          plugins: [cursorPlugin]
+        });
+
+        this.speedChart = new Chart(speedCanvas, {
+          type: 'line',
+          data: {
+            labels: [],
+            datasets: [{
+              label: 'Velocità (km/h)',
+              data: [],
+              borderColor: '#0284c7',
+              backgroundColor: 'rgba(2, 132, 199, 0.14)',
+              borderWidth: 2.2,
+              pointRadius: 0,
+              fill: true,
+              tension: 0.25
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            onClick: (e, _el, chart) => makeClickHandler(chart)(e),
+            plugins: {
+              legend: { display: false },
+              tooltip: { mode: 'index', intersect: false }
+            },
+            scales: {
+              x: { ticks: { maxTicksLimit: 6, font: { size: 10 } }, grid: { display: false } },
+              y: { ticks: { maxTicksLimit: 5, font: { size: 10 } } }
+            }
+          },
+          plugins: [cursorPlugin]
+        });
+      }
+
+      setTrackData(points, stats) {
+        const labels = points.map(p => `${p.cumDistKm.toFixed(1)} km`);
+        this.elevChart.data.labels = labels;
+        this.elevChart.data.datasets[0].data = points.map(p => Math.round(p.ele));
+
+        this.speedChart.data.labels = labels;
+        this.speedChart.data.datasets[0].data = points.map(p => p.speedKmh);
+
+        document.getElementById('elev-range-label').textContent = `Min ${stats.minEle}m • Max ${stats.maxEle}m`;
+        document.getElementById('speed-avg-label').textContent = `Media ${stats.avgSpeedKmh} km/h`;
+
+        this.activeIndex = 0;
+        this.elevChart.update();
+        this.speedChart.update();
+      }
+
+      setActiveIndex(index) {
+        this.activeIndex = Math.max(0, index);
+        this.elevChart.draw();
+        this.speedChart.draw();
+      }
+    }
+
+    // ------------------------- 7. GESTIONE STATO, PERSISTENZA & INTERFACCIA -------------------------
+    function loadSavedActivities() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed;
+          }
+        }
+      } catch (_e) {
+        // Ignora errori storage
+      }
+      return createPresetActivities();
+    }
+
+    function persistActivities(list) {
+      try {
+        // Salva fino alle ultime 15 attività per restare ampiamente entro i limiti di localStorage
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 15)));
+      } catch (_e) {
+        // Ignora quota exceeded
+      }
+    }
+
+    const appState = {
+      activities: loadSavedActivities(),
+      selectedId: null,
+      sportFilter: 'all',
+      progress: 0,
+      isPlaying: false,
+      replaySpeed: 1
+    };
+
+    let map3D = null;
+    let charts = null;
+
+    function getSelectedActivity() {
+      return appState.activities.find(a => a.id === appState.selectedId) || appState.activities[0];
+    }
+
+    function renderKpis() {
+      const totalDist = appState.activities.reduce((s, a) => s + a.stats.distanceKm, 0);
+      const totalElev = appState.activities.reduce((s, a) => s + a.stats.elevationGainM, 0);
+      const totalSec = appState.activities.reduce((s, a) => s + a.stats.movingTimeSec, 0);
+
+      document.getElementById('kpi-total-distance').textContent = `${totalDist.toFixed(1).replace('.', ',')} km`;
+      document.getElementById('kpi-total-elevation').textContent = `${totalElev.toLocaleString('it-IT')} m`;
+      document.getElementById('kpi-total-time').textContent = formatDuration(totalSec);
+      document.getElementById('kpi-activity-count').textContent = String(appState.activities.length);
+    }
+
+    function renderFeed() {
+      const listEl = document.getElementById('activity-feed-list');
+      const filtered = appState.sportFilter === 'all'
+        ? appState.activities
+        : appState.activities.filter(a => a.sport === appState.sportFilter);
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 text-center border border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+            Nessuna attività trovata per questo sport.
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((act) => {
+        const isSelected = act.id === appState.selectedId;
+        const borderClass = isSelected
+          ? 'border-[#FC4C02] ring-2 ring-[#FC4C02]/20 bg-white dark:bg-slate-900'
+          : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700';
+
+        const elevs = act.points.map(p => p.ele);
+        const minE = Math.min(...elevs);
+        const maxE = Math.max(...elevs);
+        const spanE = Math.max(1, maxE - minE);
+        const step = Math.max(1, Math.floor(act.points.length / 40));
+        const svgPts = act.points.filter((_, idx) => idx % step === 0).map((p, idx, arr) => {
+          const x = (idx / Math.max(1, arr.length - 1)) * 240;
+          const y = 32 - ((p.ele - minE) / spanE) * 26;
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(' ');
+
+        return `
+          <article data-id="${act.id}" class="feed-card cursor-pointer rounded-2xl p-3.5 border ${borderClass} shadow-sm transition">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FC4C02]/12 text-[#FC4C02]">${act.sport}</span>
+                  <span class="text-[11px] text-slate-400 truncate">${act.dateLabel}</span>
+                </div>
+                <h3 class="font-bold text-sm mt-1.5 text-slate-900 dark:text-white leading-snug truncate">${act.title}</h3>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">${act.location}</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs">
+              <div>
+                <div class="text-[9px] text-slate-400 uppercase font-semibold">Distanza</div>
+                <div class="font-bold text-slate-800 dark:text-slate-100">${act.stats.distanceKm} km</div>
+              </div>
+              <div>
+                <div class="text-[9px] text-slate-400 uppercase font-semibold">Dislivello</div>
+                <div class="font-bold text-[#FC4C02]">+${act.stats.elevationGainM} m</div>
+              </div>
+              <div>
+                <div class="text-[9px] text-slate-400 uppercase font-semibold">Tempo</div>
+                <div class="font-bold text-slate-800 dark:text-slate-100">${formatDuration(act.stats.movingTimeSec)}</div>
+              </div>
+            </div>
+
+            <svg viewBox="0 0 240 36" class="w-full h-7 mt-2 overflow-visible">
+              <polyline fill="none" stroke="#FC4C02" stroke-width="2" stroke-linecap="round" points="${svgPts}" />
+            </svg>
+          </article>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.feed-card').forEach((card) => {
+        card.addEventListener('click', () => selectActivity(card.dataset.id));
+      });
+    }
+
+    function renderActivityStatsPanel(stats) {
+      document.getElementById('stat-dist').textContent = `${stats.distanceKm} km`;
+      document.getElementById('stat-elev-gain').textContent = `+${stats.elevationGainM} m`;
+      document.getElementById('stat-time').textContent = formatDuration(stats.movingTimeSec);
+      document.getElementById('stat-avg-speed').textContent = `${stats.avgSpeedKmh} km/h`;
+      document.getElementById('stat-max-speed').textContent = `${stats.maxSpeedKmh} km/h`;
+      document.getElementById('stat-max-grade').textContent = `+${stats.maxGradePct}%`;
+      document.getElementById('stat-ele-range').textContent = `${stats.minEle}/${stats.maxEle}m`;
+      document.getElementById('stat-calories').textContent = `${stats.calories} kcal`;
+    }
+
+    function updateTelemetryAtProgress(progress) {
+      const act = getSelectedActivity();
+      if (!act || !act.points.length) return;
+
+      const clamped = Math.max(0, Math.min(1, progress));
+      const idx = Math.min(act.points.length - 1, Math.round(clamped * (act.points.length - 1)));
+      const pt = act.points[idx];
+
+      document.getElementById('telemetry-ele').textContent = `${Math.round(pt.ele)} m`;
+      document.getElementById('telemetry-speed').textContent = `${pt.speedKmh.toFixed(1)} km/h`;
+      document.getElementById('telemetry-dist').textContent = `${pt.cumDistKm.toFixed(1)} km`;
+
+      const gradeEl = document.getElementById('telemetry-grade');
+      const g = pt.gradePct;
+      gradeEl.textContent = `${g >= 0 ? '+' : ''}${g.toFixed(1)}%`;
+      gradeEl.className = `text-sm font-extrabold ${g > 5 ? 'text-rose-500' : g < -2.5 ? 'text-sky-500' : 'text-emerald-600 dark:text-emerald-400'}`;
+
+      document.getElementById('track-scrubber').value = (clamped * 100).toFixed(1);
+      document.getElementById('track-progress-pct').textContent = `${Math.round(clamped * 100)}%`;
+
+      map3D.updateMarkerProgress(clamped);
+      charts.setActiveIndex(idx);
+    }
+
+    function selectActivity(activityId) {
+      const act = appState.activities.find(a => a.id === activityId) || appState.activities[0];
+      if (!act) return;
+
+      appState.selectedId = act.id;
+      appState.progress = 0;
+      appState.isPlaying = false;
+      syncPlayButtonUi();
+
+      document.getElementById('active-sport-badge').textContent = act.sport;
+      document.getElementById('active-date-label').textContent = act.dateLabel;
+      document.getElementById('active-location-label').textContent = `• ${act.location}`;
+      document.getElementById('active-activity-title').textContent = act.title;
+
+      renderActivityStatsPanel(act.stats);
+      map3D.renderTrack(act.points, true);
+      charts.setTrackData(act.points, act.stats);
+      updateTelemetryAtProgress(0);
+      renderFeed();
+    }
+
+    function syncPlayButtonUi() {
+      const playIcon = document.getElementById('play-icon');
+      const pauseIcon = document.getElementById('pause-icon');
+      const label = document.getElementById('play-btn-label');
+
+      if (appState.isPlaying) {
+        playIcon.classList.add('hidden');
+        pauseIcon.classList.remove('hidden');
+        label.textContent = 'Pausa';
+      } else {
+        playIcon.classList.remove('hidden');
+        pauseIcon.classList.add('hidden');
+        label.textContent = appState.progress >= 0.999 ? 'Riavvia' : 'Riproduci';
+      }
+    }
+
+    /**
+     * Gestisce l'importazione di testo GPX/KML/TCX/GeoJSON proveniente da File o Textarea.
+     */
+    function importGpsText(rawText, sourceLabel = 'Traccia GPX', sport = 'Ciclismo') {
+      const parsed = parseAnyGpsContent(rawText, sourceLabel);
+      const processed = processTrackPoints(parsed.rawPoints, sport);
+
+      const newAct = {
+        id: `gps-${Date.now()}`,
+        title: parsed.name,
+        sport,
+        dateLabel: 'Importato ora',
+        location: `${processed.points.length} punti GPS • ${sourceLabel}`,
+        ...processed
+      };
+
+      appState.activities.unshift(newAct);
+      persistActivities(appState.activities);
+      renderKpis();
+      selectActivity(newAct.id);
+
+      showToast(
+        `Caricato "${newAct.title}": ${processed.points.length} punti, ${processed.stats.distanceKm} km, +${processed.stats.elevationGainM}m D+`,
+        'success'
+      );
+    }
+
+    async function handleFileObject(file) {
+      if (!file) return;
+      try {
+        showToast(`Lettura di "${file.name}" in corso...`, 'info');
+        const text = await file.text();
+        importGpsText(text, file.name, 'Ciclismo');
+      } catch (err) {
+        showToast(`Errore file "${file.name}": ${err.message}`, 'error');
+      }
+    }
+
+    // ------------------------- 8. COLLEGAMENTO EVENTI UI & DRAG-AND-DROP -------------------------
+    function bindAllEvents() {
+      const fileInput = document.getElementById('gpx-file-input');
+
+      // Pulsanti che aprono il selettore file nativo
+      document.getElementById('trigger-gpx-upload-btn').addEventListener('click', () => fileInput.click());
+      document.getElementById('sidebar-drop-box').addEventListener('click', () => fileInput.click());
+      document.getElementById('modal-select-file-btn').addEventListener('click', () => {
+        closePasteModal();
+        fileInput.click();
+      });
+
+      fileInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        await handleFileObject(file);
+      });
+
+      // Drag & Drop globale su tutta la finestra
+      const overlay = document.getElementById('dropzone-overlay');
+      let dragCounter = 0;
+
+      window.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragCounter++;
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+      });
+
+      window.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        dragCounter--;
+        if (dragCounter <= 0) {
+          dragCounter = 0;
+          overlay.classList.add('hidden');
+          overlay.classList.remove('flex');
+        }
+      });
+
+      window.addEventListener('dragover', (e) => {
+        e.preventDefault();
+      });
+
+      window.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) {
+          await handleFileObject(file);
+        }
+      });
+
+      // Download GPX di prova
+      const downloadSampleGpx = () => {
+        const xml = generateSampleGpxXml();
+        const blob = new Blob([xml], { type: 'application/gpx+xml' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'tre_cime_lavaredo_test.gpx';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('File "tre_cime_lavaredo_test.gpx" scaricato! Puoi ricaricarlo subito.', 'success');
+      };
+
+      document.getElementById('download-sample-gpx-btn').addEventListener('click', downloadSampleGpx);
+      document.getElementById('modal-download-sample-btn').addEventListener('click', downloadSampleGpx);
+
+      // Modale Incolla XML GPX
+      const pasteModal = document.getElementById('paste-gpx-modal');
+      const closePasteModal = () => {
+        pasteModal.classList.add('hidden');
+        pasteModal.classList.remove('flex');
+      };
+
+      document.getElementById('open-paste-gpx-btn').addEventListener('click', () => {
+        pasteModal.classList.remove('hidden');
+        pasteModal.classList.add('flex');
+      });
+      document.getElementById('close-paste-modal-btn').addEventListener('click', closePasteModal);
+      document.getElementById('cancel-paste-modal-btn').addEventListener('click', closePasteModal);
+
+      document.getElementById('paste-gpx-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const rawText = document.getElementById('raw-gpx-textarea').value;
+        const sport = document.getElementById('import-sport-select').value;
+        try {
+          importGpsText(rawText, 'XML Incollato', sport);
+          document.getElementById('raw-gpx-textarea').value = '';
+          closePasteModal();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+
+      // Selettore stili Google Maps (Satellite 3D, Rilievo 3D, Stradale 3D, Notturna)
+      document.querySelectorAll('.map-style-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.map-style-btn').forEach((b) => {
+            b.className = 'map-style-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+          });
+          btn.className = 'map-style-btn active px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#FC4C02] text-white transition';
+          map3D.setMapStyle(btn.dataset.mapStyle);
+        });
+      });
+
+      // Controlli 3D (Esagerazione rilievo, 2D/3D, Centra, Sorvolo Flyover)
+      document.getElementById('terrain-exag-slider').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        document.getElementById('terrain-exag-label').textContent = `${val.toFixed(1)}x`;
+        map3D.setExaggeration(val);
+      });
+
+      document.getElementById('toggle-2d-3d-btn').addEventListener('click', (e) => {
+        const isNow3D = map3D.toggle2D3D();
+        e.currentTarget.textContent = isNow3D ? '3D • 62°' : '2D • 0°';
+      });
+
+      document.getElementById('fit-track-btn').addEventListener('click', () => {
+        map3D.setFlyover(false);
+        map3D.fitToTrack();
+      });
+
+      document.getElementById('flyover-btn').addEventListener('click', (e) => {
+        const nextState = e.currentTarget.dataset.active !== 'true';
+        map3D.setFlyover(nextState);
+        if (nextState && !appState.isPlaying) {
+          if (appState.progress >= 0.999) appState.progress = 0;
+          appState.isPlaying = true;
+          syncPlayButtonUi();
+        }
+      });
+
+      // Riproduzione e Scrubber
+      document.getElementById('play-pause-btn').addEventListener('click', () => {
+        if (!appState.isPlaying && appState.progress >= 0.999) {
+          appState.progress = 0;
+        }
+        appState.isPlaying = !appState.isPlaying;
+        syncPlayButtonUi();
+      });
+
+      document.getElementById('replay-speed-btn').addEventListener('click', (e) => {
+        const speeds = [1, 2, 4];
+        const next = speeds[(speeds.indexOf(appState.replaySpeed) + 1) % speeds.length];
+        appState.replaySpeed = next;
+        e.currentTarget.textContent = `${next}x`;
+      });
+
+      document.getElementById('track-scrubber').addEventListener('input', (e) => {
+        appState.isPlaying = false;
+        syncPlayButtonUi();
+        appState.progress = Number(e.target.value) / 100;
+        updateTelemetryAtProgress(appState.progress);
+      });
+
+      // Filtri feed sport
+      document.querySelectorAll('.sport-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.sport-filter-btn').forEach((b) => {
+            b.className = 'sport-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 transition shrink-0';
+          });
+          btn.className = 'sport-filter-btn active px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#FC4C02] text-white transition shrink-0';
+          appState.sportFilter = btn.dataset.sport;
+          renderFeed();
+        });
+      });
+
+      // Tema chiaro/scuro UI
+      document.getElementById('theme-toggle-btn').addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+      });
+    }
+
+    // ------------------------- 9. LOOP DI ANIMAZIONE -------------------------
+    let lastFrameTs = performance.now();
+
+    function animationLoop(now) {
+      requestAnimationFrame(animationLoop);
+      const dt = Math.min(0.1, (now - lastFrameTs) / 1000);
+      lastFrameTs = now;
+
+      if (appState.isPlaying) {
+        appState.progress += (dt / 22) * appState.replaySpeed;
+        if (appState.progress >= 1) {
+          appState.progress = 1;
+          appState.isPlaying = false;
+          map3D.setFlyover(false);
+          syncPlayButtonUi();
+        }
+        updateTelemetryAtProgress(appState.progress);
+      }
+    }
+
+    window.addEventListener('load', () => {
+      try {
+        map3D = new GoogleStyle3DMap('map-3d-container');
+
+        charts = new SynchronizedCharts(
+          document.getElementById('elevation-chart'),
+          document.getElementById('speed-chart'),
+          (ptIndex) => {
+            const act = getSelectedActivity();
+            if (!act || !act.points.length) return;
+            appState.isPlaying = false;
+            syncPlayButtonUi();
+            appState.progress = ptIndex / Math.max(1, act.points.length - 1);
+            updateTelemetryAtProgress(appState.progress);
+          }
+        );
+
+        bindAllEvents();
+        renderKpis();
+        selectActivity(appState.activities[0].id);
+
+        requestAnimationFrame((t) => {
+          lastFrameTs = t;
+          animationLoop(t);
+        });
+      } catch (err) {
+        showToast(`Errore avvio applicazione: ${err.message}`, 'error');
+      }
+    });
+  </script>
+</body>
+</html>

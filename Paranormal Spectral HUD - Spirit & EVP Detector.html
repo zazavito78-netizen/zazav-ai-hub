@@ -1,0 +1,1993 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PARANORMAL SPECTRAL HUD // SPIRIT &amp; EVP DETECTOR</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --hud-green: #4af626;
+      --hud-neon: #39ff14;
+      --hud-cyan: #00f0ff;
+      --hud-amber: #d4af37;
+      --hud-red: #ff3b3b;
+      --hud-violet: #c048ff;
+      --hud-bg: #080c08;
+      --btn-bg: rgba(12, 18, 13, 0.78);
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--hud-bg);
+      color: var(--hud-green);
+      font-family: 'Share Tech Mono', 'JetBrains Mono', monospace;
+    }
+
+    /* Subtle CRT scanline & vignette overlay */
+    .scanlines {
+      background: linear-gradient(
+        rgba(18, 16, 16, 0) 50%, 
+        rgba(0, 0, 0, 0.28) 50%
+      ), linear-gradient(
+        90deg,
+        rgba(255, 0, 0, 0.02),
+        rgba(0, 255, 0, 0.01),
+        rgba(0, 0, 255, 0.02)
+      );
+      background-size: 100% 3px, 6px 100%;
+      pointer-events: none;
+    }
+
+    .vignette {
+      background: radial-gradient(circle at center, transparent 58%, rgba(0, 4, 0, 0.72) 100%);
+      pointer-events: none;
+    }
+
+    /* Tactical Deck Buttons */
+    .tac-btn {
+      background: var(--btn-bg);
+      border: 1px solid rgba(74, 246, 38, 0.48);
+      box-shadow: inset 0 0 10px rgba(74, 246, 38, 0.08), 0 4px 12px rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(4px);
+      transition: all 0.14s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .tac-btn::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      width: 6px; height: 6px;
+      border-top: 1.5px solid var(--hud-green);
+      border-left: 1.5px solid var(--hud-green);
+    }
+
+    .tac-btn::after {
+      content: '';
+      position: absolute;
+      bottom: 0; right: 0;
+      width: 6px; height: 6px;
+      border-bottom: 1.5px solid var(--hud-green);
+      border-right: 1.5px solid var(--hud-green);
+    }
+
+    .tac-btn:active {
+      transform: scale(0.95);
+      background: rgba(74, 246, 38, 0.22);
+    }
+
+    .tac-btn.active {
+      border-color: var(--hud-amber);
+      color: var(--hud-amber);
+      box-shadow: inset 0 0 14px rgba(212, 175, 55, 0.25), 0 0 10px rgba(212, 175, 55, 0.3);
+    }
+
+    .tac-btn.active::before,
+    .tac-btn.active::after {
+      border-color: var(--hud-amber);
+    }
+
+    .tac-btn.alert-active {
+      border-color: var(--hud-red);
+      color: var(--hud-red);
+      box-shadow: inset 0 0 14px rgba(255, 59, 59, 0.28), 0 0 12px rgba(255, 59, 59, 0.35);
+    }
+
+    .tac-btn.spectral-active {
+      border-color: var(--hud-violet);
+      color: #e49cff;
+      box-shadow: inset 0 0 14px rgba(192, 72, 255, 0.3), 0 0 12px rgba(192, 72, 255, 0.35);
+    }
+
+    .snap-btn {
+      background: linear-gradient(180deg, rgba(16, 28, 18, 0.88) 0%, rgba(8, 16, 10, 0.94) 100%);
+      border: 1.5px solid var(--hud-green);
+      box-shadow: inset 0 0 18px rgba(74, 246, 38, 0.16), 0 0 18px rgba(74, 246, 38, 0.22);
+    }
+
+    .snap-btn:active {
+      transform: scale(0.94);
+      background: rgba(74, 246, 38, 0.3);
+    }
+
+    /* PIP Frames */
+    .pip-amber {
+      border: 1px solid rgba(212, 175, 55, 0.85);
+      background: rgba(10, 12, 8, 0.72);
+      box-shadow: 0 0 12px rgba(0, 0, 0, 0.75);
+    }
+
+    .pip-red {
+      border: 1px solid rgba(255, 59, 59, 0.85);
+      background: rgba(12, 8, 8, 0.72);
+      box-shadow: 0 0 12px rgba(0, 0, 0, 0.75);
+    }
+
+    .pip-violet {
+      border: 1px solid rgba(192, 72, 255, 0.85);
+      background: rgba(14, 8, 18, 0.75);
+      box-shadow: 0 0 14px rgba(192, 72, 255, 0.25);
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.2; }
+    }
+    .blink {
+      animation: pulseDot 1s infinite;
+    }
+
+    @keyframes flashShutter {
+      0% { opacity: 0.95; }
+      100% { opacity: 0; }
+    }
+    .shutter-flash {
+      animation: flashShutter 0.32s ease-out forwards;
+    }
+
+    /* Custom thin scrollbar for Archive & Tools */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #080c08;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2f6e24;
+      border-radius: 2px;
+    }
+  </style>
+</head>
+<body class="relative w-full h-full overflow-hidden bg-[#080c08]">
+
+  <!-- Hidden Video Element for Live Camera -->
+  <video id="cameraVideo" playsinline autoplay muted class="hidden"></video>
+
+  <!-- Main Full-Screen Tactical Vision Canvas -->
+  <canvas id="mainCanvas" class="absolute inset-0 w-full h-full block cursor-crosshair"></canvas>
+
+  <!-- CRT Scanlines & Vignette -->
+  <div class="scanlines absolute inset-0 z-10"></div>
+  <div class="vignette absolute inset-0 z-10"></div>
+
+  <!-- Camera Shutter Flash Overlay -->
+  <div id="shutterFlash" class="pointer-events-none absolute inset-0 bg-white opacity-0 z-50"></div>
+
+  <!-- Toast Notification Banner -->
+  <div id="hudToast" class="pointer-events-none fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 px-4 py-2 rounded border border-[#4af626] bg-[#080c08]/95 text-[#4af626] text-xs tracking-widest uppercase shadow-lg opacity-0 transition-opacity duration-200 text-center max-w-[88vw]">
+    SISTEMA SPETTRALE PRONTO
+  </div>
+
+  <!-- ==================== HUD OVERLAY LAYER ==================== -->
+  <div id="hudLayer" class="absolute inset-0 z-20 pointer-events-none flex flex-col justify-between p-2.5 sm:p-4 max-w-2xl mx-auto">
+
+    <!-- TOP SECTION: Telemetry + Main Lock Viewer PIP -->
+    <div class="w-full flex flex-col gap-1.5">
+      <!-- Top Micro Header Bar -->
+      <div class="flex items-center justify-between text-[9px] sm:text-[10px] tracking-wider text-[#4af626]/90 border-b border-[#4af626]/25 pb-1">
+        <div class="flex items-center gap-1.5 truncate">
+          <span id="statusLed" class="inline-block w-1.5 h-1.5 rounded-full bg-[#4af626] blink"></span>
+          <span id="modeBadge" class="font-bold truncate">ECTO_CORE // SIMULAZIONE</span>
+        </div>
+        <div class="flex items-center gap-1.5 pointer-events-auto shrink-0">
+          <button id="simEntityBtn" class="px-1.5 py-0.5 rounded border border-[#c048ff]/80 bg-[#1a0b24]/90 text-[#e49cff] text-[8.5px] font-bold hover:bg-[#c048ff]/25 active:scale-95 transition">
+            SIMULA ENTITÀ
+          </button>
+          <button id="toggleSourceBtn" class="px-1.5 py-0.5 rounded border border-[#d4af37]/70 bg-[#0c120d]/85 text-[#d4af37] text-[8.5px] hover:bg-[#d4af37]/20 active:scale-95 transition">
+            CAM / DEMO
+          </button>
+          <span id="fpsReadout" class="hidden sm:inline">60 FPS</span>
+        </div>
+      </div>
+
+      <!-- Top Row: Left System & EMF Log + Right Main Entity Lock Viewer -->
+      <div class="flex items-start justify-between gap-2 pt-0.5">
+        <!-- Top-Left Telemetry & EMF Meter -->
+        <div class="w-[35%] sm:w-[36%] text-[8px] sm:text-[9.5px] leading-[1.22] text-[#4af626]/90 bg-[#080c08]/65 p-1.5 rounded border border-[#4af626]/25 backdrop-blur-[2px]">
+          <div class="flex justify-between items-center text-[#d4af37] font-bold">
+            <span>EMF // ECTO</span>
+            <span id="emfValueText" class="text-[#4af626]">1.4 mG</span>
+          </div>
+          <!-- Mini EMF Bar -->
+          <div class="w-full h-1 bg-[#121a12] rounded overflow-hidden my-1">
+            <div id="emfBarFill" class="h-full bg-[#4af626] w-[15%] transition-all duration-150"></div>
+          </div>
+          <div id="telemetryStream" class="space-y-0.5 font-mono opacity-90 overflow-hidden h-[58px] sm:h-[70px]">
+            <div>STABILITÀ: 98%</div>
+            <div>MESH_NODES: 142</div>
+            <div>PRESENZA: NESSUNA</div>
+            <div>EVP_MIC: STANDBY</div>
+            <div>TEMP_Δ: -0.2°C</div>
+          </div>
+        </div>
+
+        <!-- Top-Right Main Entity Lock Viewer (LIVE SPECTRAL / RGB CROP) -->
+        <div class="w-[63%] sm:w-[62%] flex flex-col">
+          <div class="text-[8px] sm:text-[9px] tracking-wider text-[#d4af37] uppercase mb-0.5 flex justify-between items-center">
+            <span class="truncate">ENTITY LOCK // LIVE SPECTRAL CROP</span>
+            <span id="lockZoomBadge" class="text-[#4af626] font-bold">3.2X</span>
+          </div>
+          <div id="pipMainFrame" class="pip-amber relative w-full h-[84px] sm:h-[106px] rounded-sm overflow-hidden transition-colors duration-200">
+            <canvas id="pipMainCanvas" class="w-full h-full block"></canvas>
+            <!-- Corner Brackets -->
+            <div class="absolute top-1 left-1 w-2.5 h-2.5 border-t border-l border-[#d4af37]"></div>
+            <div class="absolute top-1 right-1 w-2.5 h-2.5 border-t border-r border-[#d4af37]"></div>
+            <div class="absolute bottom-1 left-1 w-2.5 h-2.5 border-b border-l border-[#d4af37]"></div>
+            <div class="absolute bottom-1 right-1 w-2.5 h-2.5 border-b border-r border-[#d4af37]"></div>
+            <!-- Entity Anomaly Tag inside PIP -->
+            <div id="pipEntityBadge" class="hidden absolute bottom-1 left-1.5 px-1.5 py-0.2 bg-[#ff3b3b]/90 text-white text-[8px] font-bold tracking-widest rounded-sm blink">
+              ANOMALIA RILEVATA
+            </div>
+          </div>
+          <div class="flex justify-between text-[7.5px] sm:text-[8.5px] text-[#d4af37]/90 mt-0.5 px-0.5">
+            <span id="mainLockCoords">X:240 Y:320 EMF:1.4mG</span>
+            <span id="entityClassLabel">SCAN AMBIENTALE</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mid-Level Dual Spectral Tracking PIP Windows -->
+      <div class="grid grid-cols-2 gap-3 sm:gap-5 mt-0.5 px-0.5">
+        <!-- Left PIP: SPECTRAL TRACE-01 -->
+        <div class="flex flex-col">
+          <div class="text-[7.5px] sm:text-[9px] text-[#00f0ff] tracking-tight truncate mb-0.5 flex justify-between">
+            <span>SPECTRAL TRACE-01 // THERMAL</span>
+            <span id="trace1Status">IDLE</span>
+          </div>
+          <div class="pip-amber relative w-full h-[62px] sm:h-[78px] rounded-sm overflow-hidden">
+            <canvas id="pipTrace1Canvas" class="w-full h-full block"></canvas>
+          </div>
+          <div id="trace1Coords" class="text-[7px] sm:text-[8px] text-[#4af626]/85 mt-0.5 truncate">
+            ID:01 ECTO:12% ΔX:+0.04
+          </div>
+        </div>
+
+        <!-- Right PIP: SPECTRAL TRACE-02 -->
+        <div class="flex flex-col">
+          <div class="text-[7.5px] sm:text-[9px] text-[#ff3b3b] tracking-tight truncate mb-0.5 flex justify-between">
+            <span>SPECTRAL TRACE-02 // MOTION</span>
+            <span id="trace2Alert" class="blink font-bold">TRK</span>
+          </div>
+          <div class="pip-red relative w-full h-[62px] sm:h-[78px] rounded-sm overflow-hidden">
+            <canvas id="pipTrace2Canvas" class="w-full h-full block"></canvas>
+          </div>
+          <div id="trace2Coords" class="text-[7px] sm:text-[8px] text-[#ff3b3b]/90 mt-0.5 truncate">
+            ID:02 CONF:91% ΔY:-0.12
+          </div>
+        </div>
+      </div>
+
+      <!-- SPIRIT BOX & EVP WORD DECODER STRIP -->
+      <div class="mt-0.5 bg-[#090d0b]/85 border border-[#c048ff]/50 rounded px-2 py-1 flex items-center justify-between gap-2 backdrop-blur-sm">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="flex flex-col shrink-0">
+            <span class="text-[7.5px] text-[#c048ff] font-bold tracking-wider">SPIRIT BOX // EVP</span>
+            <span id="sbFreqText" class="text-[9px] text-[#d4af37] font-mono">88.4 MHz [OFF]</span>
+          </div>
+          <div class="h-6 w-[1px] bg-[#c048ff]/30 shrink-0"></div>
+          <div class="min-w-0 flex-1">
+            <div class="text-[7px] text-[#4af626]/70 uppercase">ULTIMA PAROLA / VOCE RILEVATA:</div>
+            <div id="evpWordDisplay" class="text-xs sm:text-sm font-bold tracking-[0.18em] text-[#e49cff] truncate">
+              --- IN ASCOLTO ---
+            </div>
+          </div>
+        </div>
+        <!-- Mini Audio Waveform Canvas -->
+        <canvas id="evpWaveCanvas" class="w-16 sm:w-24 h-7 rounded bg-[#050806] border border-[#c048ff]/30 shrink-0"></canvas>
+      </div>
+    </div>
+
+    <!-- CENTER OVERLAY: Status Readout & Right Radar Widget -->
+    <div class="relative flex-1 w-full flex items-center justify-between my-1">
+      <!-- Left Floating Data Tag -->
+      <div class="self-start mt-2 bg-[#080c08]/65 border-l-2 border-[#c048ff] px-1.5 py-1 text-[8px] sm:text-[9px] text-[#4af626]/90">
+        <div id="scanModeLabel">SCAN: MESH-ECTO</div>
+        <div id="filterModeLabel" class="text-[#d4af37]">FLT: SPETTRALE</div>
+        <div id="demoSceneSwitch" class="pointer-events-auto mt-1 hidden">
+          <button id="nextSceneBtn" class="px-1.5 py-0.5 bg-[#4af626]/15 border border-[#4af626]/60 rounded text-[8px] text-[#4af626] active:scale-95">
+            SCENA ↻
+          </button>
+        </div>
+      </div>
+
+      <!-- Center Tap Hint / Anomaly Banner -->
+      <div class="self-center text-center pointer-events-none mt-10">
+        <div id="captureStatusText" class="text-[9px] sm:text-[11px] tracking-[0.15em] text-[#4af626] bg-[#080c08]/65 px-2.5 py-0.5 rounded border border-[#4af626]/35">
+          SCANSIONE ATTIVA // TOCCA BERSAGLIO
+        </div>
+      </div>
+
+      <!-- Right Side Circular RADAR Widget -->
+      <div class="self-start mt-1 flex flex-col items-center">
+        <div class="text-[8px] tracking-widest text-[#d4af37] mb-0.5">ECTO-RADAR</div>
+        <div class="relative w-[64px] h-[64px] sm:w-[80px] sm:h-[80px] rounded-full border border-[#4af626]/70 bg-[#080c08]/75 shadow-[0_0_12px_rgba(74,246,38,0.2)] overflow-hidden">
+          <canvas id="radarCanvas" class="w-full h-full block"></canvas>
+        </div>
+        <div id="radarRangeText" class="text-[7.5px] text-[#4af626]/80 mt-0.5">RNG: 12M</div>
+      </div>
+    </div>
+
+    <!-- EXPANDED TACTICAL MINIMAP OVERLAY (Toggled via MAP or MINIMAP) -->
+    <div id="tacticalMapOverlay" class="hidden pointer-events-auto mb-2 p-2 rounded border border-[#d4af37]/80 bg-[#080c08]/92 backdrop-blur-md">
+      <div class="flex justify-between items-center text-[9px] text-[#d4af37] border-b border-[#d4af37]/30 pb-1 mb-1.5">
+        <span>MAPPA SPETTRALE // RILEVAMENTO ENTITÀ NEL SETTORE</span>
+        <button id="closeMapBtn" class="text-[#ff3b3b] px-1.5 font-bold">[X]</button>
+      </div>
+      <div class="relative w-full h-24 sm:h-28 rounded overflow-hidden border border-[#4af626]/30">
+        <canvas id="sectorMapCanvas" class="w-full h-full block"></canvas>
+      </div>
+    </div>
+
+    <!-- ==================== BOTTOM TACTICAL CONTROL DECK ==================== -->
+    <div class="w-full pointer-events-auto pb-1">
+      <!-- 5-Column Military Paranormal Control Grid -->
+      <div class="grid grid-cols-5 gap-1.5 sm:gap-2 items-end">
+
+        <!-- COL 1: AUTO MAG / EVP REC / ARCHIVE -->
+        <div class="flex flex-col gap-1.5">
+          <button id="btnAutoMag" class="tac-btn active rounded py-2 px-1 flex flex-col items-center justify-center gap-1 min-h-[48px] sm:min-h-[54px]">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="12" cy="12" r="6"/>
+              <line x1="12" y1="2" x2="12" y2="5"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+              <line x1="2" y1="12" x2="5" y2="12"/>
+              <line x1="19" y1="12" x2="22" y2="12"/>
+            </svg>
+            <span class="text-[8px] sm:text-[9.5px] tracking-wider leading-none font-bold">AUTO MAG</span>
+          </button>
+
+          <button id="btnDataRec" class="tac-btn rounded py-2 px-1 flex flex-col items-center justify-center gap-1 min-h-[48px] sm:min-h-[54px]">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="23"/>
+            </svg>
+            <span class="text-[8px] sm:text-[9.5px] tracking-wider leading-none font-bold">EVP REC</span>
+          </button>
+
+          <button id="btnArchive" class="tac-btn rounded py-2 px-1 flex flex-col items-center justify-center gap-1 min-h-[48px] sm:min-h-[54px]">
+            <div class="relative">
+              <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="3" y="4" width="18" height="4" rx="1"/>
+                <path d="M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8"/>
+                <line x1="10" y1="12" x2="14" y2="12"/>
+              </svg>
+              <span id="archiveCountBadge" class="absolute -top-1.5 -right-2.5 bg-[#c048ff] text-white text-[7px] font-bold px-1 rounded-full">0</span>
+            </div>
+            <span class="text-[8px] sm:text-[9.5px] tracking-wider leading-none font-bold">PROVE</span>
+          </button>
+        </div>
+
+        <!-- COL 2: MAP / AUTO CAP -->
+        <div class="flex flex-col gap-1.5">
+          <button id="btnMap" class="tac-btn rounded py-2 px-1 flex flex-col items-center justify-center gap-1 min-h-[48px] sm:min-h-[54px]">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
+              <line x1="9" y1="3" x2="9" y2="18"/>
+              <line x1="15" y1="6" x2="15" y2="21"/>
+            </svg>
+            <span class="text-[8px] sm:text-[9.5px] tracking-wider leading-none font-bold">MAP</span>
+          </button>
+
+          <button id="btnAutoCap" class="tac-btn active rounded py-2 px-1 flex flex-col items-center justify-center gap-1 min-h-[48px] sm:min-h-[54px]">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="12" cy="12" r="8"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+            <span class="text-[8px] sm:text-[9.5px] tracking-wider leading-none font-bold">AUTO CAP</span>
+          </button>
+        </div>
+
+        <!-- COL 3: HERO SNAP BUTTON -->
+        <div class="flex flex-col justify-end">
+          <button id="btnSnap" class="snap-btn rounded-md py-3 px-1 flex flex-col items-center justify-center gap-1.5 min-h-[102px] sm:min-h-[114px] w-full text-[#4af626]">
+            <svg class="w-7 h-7 sm:w-8 sm:h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+              <circle cx="12" cy="13" r="4"/>
+            </svg>
+            <span class="text-xs sm:text-sm tracking-[0.16em] font-bold">SNAP</span>
+          </button>
+        </div>
+
+        <!-- COL 4: SPIRIT BOX -->
+        <div class="flex flex-col justify-end">
+          <button id="btnSpiritBox" class="tac-btn rounded py-2 px-1 flex flex-col items-center justify-center gap-1 min-h-[48px] sm:min-h-[54px] mb-[54px] sm:mb-[60px]">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="3" y="6" width="18" height="12" rx="2"/>
+              <circle cx="8" cy="12" r="2"/>
+              <line x1="13" y1="10" x2="18" y2="10"/>
+              <line x1="13" y1="14" x2="18" y2="14"/>
+            </svg>
+            <span class="text-[7.5px] sm:text-[9px] tracking-wider leading-none font-bold">SPIRIT BOX</span>
+          </button>
+        </div>
+
+        <!-- COL 5: MINIMAP / TOOLS -->
+        <div class="flex flex-col gap-1.5">
+          <button id="btnMinimap" class="tac-btn rounded py-2 px-1 flex flex-col items-center justify-center gap-1 min-h-[48px] sm:min-h-[54px] mb-[54px] sm:mb-[60px]">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="3" y="4" width="18" height="16" rx="2"/>
+              <line x1="9" y1="4" x2="9" y2="20"/>
+              <line x1="15" y1="4" x2="15" y2="20"/>
+            </svg>
+            <span class="text-[8px] sm:text-[9.5px] tracking-wider leading-none font-bold">MINIMAP</span>
+          </button>
+
+          <button id="btnTools" class="tac-btn rounded py-2 px-1 flex flex-col items-center justify-center gap-1 min-h-[48px] sm:min-h-[54px]">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <line x1="4" y1="6" x2="4" y2="18"/>
+              <line x1="20" y1="6" x2="20" y2="18"/>
+              <rect x="8" y="9" width="8" height="6" rx="1"/>
+            </svg>
+            <span class="text-[8px] sm:text-[9.5px] tracking-wider leading-none font-bold">TOOLS</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PARANORMAL EVIDENCE ARCHIVE MODAL ==================== -->
+  <div id="archiveModal" class="hidden fixed inset-0 z-40 bg-[#050805]/96 backdrop-blur-md flex flex-col p-4 max-w-2xl mx-auto">
+    <div class="flex items-center justify-between border-b border-[#c048ff]/50 pb-2.5">
+      <div>
+        <h2 class="text-sm sm:text-base font-bold tracking-widest text-[#e49cff]">REGISTRO PROVE // PARANORMAL LOG</h2>
+        <p class="text-[10px] text-[#4af626]/75">FOTOGRAMMI ANOMALI, PAROLE EVP &amp; TELEMETRIA EMF</p>
+      </div>
+      <button id="closeArchiveBtn" class="tac-btn px-3 py-1.5 rounded text-xs font-bold text-[#ff3b3b] border-[#ff3b3b]">
+        CHIUDI [X]
+      </button>
+    </div>
+
+    <!-- Filter Tabs -->
+    <div class="flex gap-1.5 pt-2.5">
+      <button data-arch-filter="ALL" class="arch-filter-btn tac-btn active px-2.5 py-1 rounded text-[10px] font-bold">TUTTE</button>
+      <button data-arch-filter="EVP" class="arch-filter-btn tac-btn px-2.5 py-1 rounded text-[10px] font-bold">SOLO PAROLE EVP</button>
+      <button data-arch-filter="ENTITY" class="arch-filter-btn tac-btn px-2.5 py-1 rounded text-[10px] font-bold">PRESENZE / FOTO</button>
+    </div>
+
+    <div id="archiveGrid" class="flex-1 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 py-3">
+      <!-- Populated dynamically -->
+    </div>
+
+    <div class="border-t border-[#4af626]/30 pt-2 flex flex-wrap gap-2 justify-between items-center text-[10px] text-[#4af626]/80">
+      <span id="archiveStatsText">0 PROVE REGISTRATE</span>
+      <div class="flex gap-2">
+        <button id="exportLogBtn" class="px-2.5 py-1 rounded border border-[#d4af37]/70 text-[#d4af37] hover:bg-[#d4af37]/20 font-bold">
+          ESPORTA REPORT TXT
+        </button>
+        <button id="clearArchiveBtn" class="px-2.5 py-1 rounded border border-[#ff3b3b]/60 text-[#ff3b3b] hover:bg-[#ff3b3b]/20">
+          SVUOTA
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOOLS / CALIBRATION DRAWER ==================== -->
+  <div id="toolsModal" class="hidden fixed inset-0 z-40 bg-[#050805]/90 backdrop-blur-md flex flex-col justify-end p-4 max-w-2xl mx-auto">
+    <div class="bg-[#0a100b] border border-[#c048ff]/60 rounded-lg p-4 shadow-2xl space-y-3.5 max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-[#4af626]/30 pb-2">
+        <h3 class="text-sm font-bold tracking-widest text-[#e49cff]">TOOLS // CALIBRAZIONE SENSORI SPETTRALI</h3>
+        <button id="closeToolsBtn" class="text-xs px-2.5 py-1 rounded border border-[#ff3b3b] text-[#ff3b3b] font-bold">
+          CHIUDI
+        </button>
+      </div>
+
+      <!-- Source Selector -->
+      <div class="space-y-1">
+        <label class="text-[10px] text-[#4af626]/85 uppercase tracking-wider">Sorgente Ottica</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="toolSrcCamera" class="tac-btn py-2 rounded text-xs font-bold">FOTOCAMERA REALE</button>
+          <button id="toolSrcDemo" class="tac-btn active py-2 rounded text-xs font-bold">SIMULAZIONE SPETTRALE</button>
+        </div>
+      </div>
+
+      <!-- Demo Scenario Selector -->
+      <div class="space-y-1">
+        <label class="text-[10px] text-[#4af626]/85 uppercase tracking-wider">Ambiente Simulato (Demo)</label>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button data-scene="corridor" class="scene-opt tac-btn active py-1.5 rounded text-[10px] font-bold">CORRIDOIO BUIO</button>
+          <button data-scene="bottle" class="scene-opt tac-btn py-1.5 rounded text-[10px] font-bold">STANZA OGGETTI</button>
+          <button data-scene="seance" class="scene-opt tac-btn py-1.5 rounded text-[10px] font-bold">PORTALE / OMBRA</button>
+        </div>
+      </div>
+
+      <!-- Optical Filter Mode -->
+      <div class="space-y-1">
+        <label class="text-[10px] text-[#4af626]/85 uppercase tracking-wider">Spettro Visivo &amp; Termico</label>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button data-filter="spectral" class="filter-opt tac-btn active py-1.5 rounded text-[10px] font-bold">SPETTRALE UV</button>
+          <button data-filter="night" class="filter-opt tac-btn py-1.5 rounded text-[10px] font-bold">NIGHT VISION</button>
+          <button data-filter="thermal" class="filter-opt tac-btn py-1.5 rounded text-[10px] font-bold">TERMICO IR</button>
+        </div>
+      </div>
+
+      <!-- EMF / Motion Sensitivity Slider -->
+      <div class="space-y-1">
+        <div class="flex justify-between text-[10px]">
+          <span class="text-[#4af626]/85 uppercase">Sensibilità Rilevamento Presenze &amp; EMF</span>
+          <span id="emfSensVal" class="text-[#d4af37] font-bold">70%</span>
+        </div>
+        <input id="emfSensSlider" type="range" min="20" max="100" value="70" class="w-full accent-[#c048ff] bg-[#132015] h-1.5 rounded cursor-pointer" />
+      </div>
+
+      <!-- Mesh Sensitivity Slider -->
+      <div class="space-y-1">
+        <div class="flex justify-between text-[10px]">
+          <span class="text-[#4af626]/85 uppercase">Densità Wireframe Mesh 3D</span>
+          <span id="meshSensVal" class="text-[#d4af37] font-bold">65%</span>
+        </div>
+        <input id="meshSensSlider" type="range" min="15" max="100" value="65" class="w-full accent-[#4af626] bg-[#132015] h-1.5 rounded cursor-pointer" />
+      </div>
+
+      <!-- Spirit Box Audio & Voice Toggle -->
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button id="toggleRadioStaticBtn" class="tac-btn active py-2 rounded text-[10px] font-bold">
+          AUDIO RADIO: ON
+        </button>
+        <button id="toggleVoiceSynthBtn" class="tac-btn active py-2 rounded text-[10px] font-bold">
+          VOCE EVP SINT: ON
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT ENGINE ==================== -->
+  <script>
+    /**
+     * PARANORMAL SPECTRAL HUD // SPIRIT & EVP DETECTOR
+     * Real-time Visual Motion/Shadow Anomaly Detection, 3D Neon Wireframe Mesh,
+     * Spirit Box Radio Frequency Sweeper, Microphone Audio/Speech EVP Decoder,
+     * and Automated Paranormal Evidence Logger (Words + Annotated Frames).
+     */
+    (function () {
+      // --- DOM REFERENCES ---
+      const video = document.getElementById('cameraVideo');
+      const mainCanvas = document.getElementById('mainCanvas');
+      const ctx = mainCanvas.getContext('2d', { willReadFrequently: true });
+
+      const pipMainCanvas = document.getElementById('pipMainCanvas');
+      const pipMainCtx = pipMainCanvas.getContext('2d');
+
+      const pipTrace1Canvas = document.getElementById('pipTrace1Canvas');
+      const pipTrace1Ctx = pipTrace1Canvas.getContext('2d');
+
+      const pipTrace2Canvas = document.getElementById('pipTrace2Canvas');
+      const pipTrace2Ctx = pipTrace2Canvas.getContext('2d');
+
+      const radarCanvas = document.getElementById('radarCanvas');
+      const radarCtx = radarCanvas.getContext('2d');
+
+      const sectorMapCanvas = document.getElementById('sectorMapCanvas');
+      const sectorMapCtx = sectorMapCanvas.getContext('2d');
+
+      const evpWaveCanvas = document.getElementById('evpWaveCanvas');
+      const evpWaveCtx = evpWaveCanvas.getContext('2d');
+
+      // Offscreen buffers for real-time edge & frame-difference motion/shadow detection
+      const procCanvas = document.createElement('canvas');
+      const procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+      let prevFrameLuma = null;
+
+      // --- PARANORMAL LEXICON (ITALIAN EVP VOCABULARY) ---
+      const EVP_LEXICON = [
+        'SONO QUI', 'VICINO A TE', 'ASCOLTA', 'FREDDO', 'NON ANDARE',
+        'DIETRO DI TE', 'AIUTO', 'LUCE', 'OMBRA', 'RICORDA',
+        'CHI SEI', 'GUARDA', 'PORTA', 'SILENZIO', 'ATTENTO',
+        'RESTA', 'PASSI', 'BUIO', 'NOME', 'LIBERAMI',
+        'SOPRA', 'SENTO', 'PAURA', 'VADO VIA', 'TORNA'
+      ];
+
+      // --- APPLICATION STATE ---
+      const state = {
+        useCamera: false,
+        cameraReady: false,
+        demoScene: 'corridor', // 'corridor' | 'bottle' | 'seance'
+        filterMode: 'spectral', // 'spectral' | 'night' | 'thermal'
+        meshSensitivity: 0.65,
+        emfSensitivity: 0.70,
+        macroZoom: 3.2,
+        autoMag: true,
+        evpRecActive: false,
+        spiritBoxActive: false,
+        radioStaticAudio: true,
+        voiceSynthAudio: true,
+        autoCap: true,
+        mapOpen: false,
+        archiveFilter: 'ALL',
+
+        // Paranormal Telemetry
+        emfLevel: 1.4,         // mG (milliGauss)
+        entityPresent: false,
+        entityTimer: 0,        // frames remaining for active manifestation
+        entityConfidence: 0,
+        entityType: 'NESSUNA',
+        motionCentroid: { x: 0.5, y: 0.5, energy: 0 },
+
+        // Spirit Box & EVP State
+        sbFrequency: 88.4,
+        lastEvpWord: '--- IN ASCOLTO ---',
+        lastEvpTime: 0,
+        micAudioLevel: 0,
+        speechRecognition: null,
+
+        // Primary Target Lock & Secondary ROIs
+        lockTarget: { x: 0.5, y: 0.54 },
+        roi1: { x: 0.36, y: 0.48 },
+        roi2: { x: 0.64, y: 0.52 },
+
+        // Evidence Archive
+        archive: [],
+        lastAutoCapTime: 0,
+        frameCount: 0,
+        lastFpsTime: performance.now(),
+        fps: 60
+      };
+
+      // --- WEB AUDIO API: TACTICAL TONES, SPIRIT BOX STATIC & MICROPHONE ANALYSER ---
+      let audioCtx = null;
+      let staticNoiseNode = null;
+      let staticGainNode = null;
+      let micAnalyser = null;
+      let micDataArray = null;
+
+      function ensureAudioCtx() {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq = 880, type = 'sine', duration = 0.08, vol = 0.08) {
+        try {
+          const ac = ensureAudioCtx();
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, ac.currentTime);
+          gain.gain.setValueAtTime(vol, ac.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(ac.destination);
+          osc.start();
+          osc.stop(ac.currentTime + duration);
+        } catch (e) {}
+      }
+
+      function playShutterSound() {
+        playTone(1200, 'square', 0.05, 0.1);
+        setTimeout(() => playTone(640, 'triangle', 0.09, 0.12), 45);
+      }
+
+      function playAnomalyAlertSound() {
+        playTone(320, 'sawtooth', 0.18, 0.11);
+        setTimeout(() => playTone(210, 'sawtooth', 0.24, 0.12), 140);
+      }
+
+      // Spirit Box White/Pink Noise Radio Sweep Generator
+      function startSpiritBoxAudio() {
+        if (!state.radioStaticAudio) return;
+        try {
+          const ac = ensureAudioCtx();
+          stopSpiritBoxAudio();
+
+          const bufferSize = ac.sampleRate * 2;
+          const noiseBuffer = ac.createBuffer(1, bufferSize, ac.sampleRate);
+          const output = noiseBuffer.getChannelData(0);
+          let b0 = 0, b1 = 0, b2 = 0;
+          for (let i = 0; i < bufferSize; i++) {
+            const white = Math.random() * 2 - 1;
+            b0 = 0.99765 * b0 + white * 0.0990460;
+            b1 = 0.96300 * b1 + white * 0.2965164;
+            b2 = 0.57000 * b2 + white * 1.0526913;
+            output[i] = (b0 + b1 + b2 + white * 0.1848) * 0.08;
+          }
+
+          staticNoiseNode = ac.createBufferSource();
+          staticNoiseNode.buffer = noiseBuffer;
+          staticNoiseNode.loop = true;
+
+          const bandpass = ac.createBiquadFilter();
+          bandpass.type = 'bandpass';
+          bandpass.frequency.value = 1100;
+          bandpass.Q.value = 2.5;
+
+          staticGainNode = ac.createGain();
+          staticGainNode.gain.value = 0.045;
+
+          staticNoiseNode.connect(bandpass);
+          bandpass.connect(staticGainNode);
+          staticGainNode.connect(ac.destination);
+          staticNoiseNode.start();
+        } catch (e) {}
+      }
+
+      function stopSpiritBoxAudio() {
+        try {
+          if (staticNoiseNode) {
+            staticNoiseNode.stop();
+            staticNoiseNode.disconnect();
+            staticNoiseNode = null;
+          }
+        } catch (e) {}
+      }
+
+      // Whispered / Ghostly Speech Synthesis for EVP Words
+      function speakEvpWord(word) {
+        if (!state.voiceSynthAudio || !('speechSynthesis' in window)) return;
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(word.toLowerCase());
+          utter.lang = 'it-IT';
+          utter.pitch = 0.35; // Deep eerie pitch
+          utter.rate = 0.72;  // Slow whispered cadence
+          utter.volume = 0.85;
+          window.speechSynthesis.speak(utter);
+        } catch (e) {}
+      }
+
+      // --- MICROPHONE & SPEECH RECOGNITION FOR LIVE EVP ---
+      async function initMicrophoneEvp() {
+        try {
+          const ac = ensureAudioCtx();
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          const source = ac.createMediaStreamSource(stream);
+          micAnalyser = ac.createAnalyser();
+          micAnalyser.fftSize = 128;
+          micDataArray = new Uint8Array(micAnalyser.frequencyBinCount);
+          source.connect(micAnalyser);
+
+          // Optional Browser SpeechRecognition for capturing actual spoken/whispered words
+          const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (SpeechRec && !state.speechRecognition) {
+            const rec = new SpeechRec();
+            rec.lang = 'it-IT';
+            rec.continuous = true;
+            rec.interimResults = false;
+            rec.onresult = (event) => {
+              const lastIdx = event.results.length - 1;
+              const transcript = event.results[lastIdx][0].transcript.trim().toUpperCase();
+              if (transcript) {
+                triggerEvpWordDetection(transcript, 'MIC_VOICE');
+              }
+            };
+            rec.onerror = () => {};
+            rec.onend = () => {
+              if (state.evpRecActive) {
+                try { rec.start(); } catch (e) {}
+              }
+            };
+            state.speechRecognition = rec;
+          }
+          if (state.speechRecognition) {
+            try { state.speechRecognition.start(); } catch (e) {}
+          }
+          showToast('MICROFONO EVP & ANALISI VOCALE ATTIVI');
+        } catch (err) {
+          showToast('MIC NON DISPONIBILE // DECODER EMF ATTIVO');
+        }
+      }
+
+      function stopMicrophoneEvp() {
+        if (state.speechRecognition) {
+          try { state.speechRecognition.stop(); } catch (e) {}
+        }
+        micAnalyser = null;
+      }
+
+      // --- TRIGGER EVP WORD DETECTION & AUTO-RECORD EVIDENCE ---
+      function triggerEvpWordDetection(wordText, sourceTag = 'SPIRIT_BOX') {
+        const now = performance.now();
+        if (now - state.lastEvpTime < 2200) return; // debounce
+        state.lastEvpTime = now;
+        state.lastEvpWord = wordText;
+
+        const display = document.getElementById('evpWordDisplay');
+        display.textContent = `« ${wordText} »`;
+        display.classList.add('text-[#ff3b3b]');
+        setTimeout(() => display.classList.remove('text-[#ff3b3b]'), 1200);
+
+        playTone(1040, 'triangle', 0.12, 0.1);
+        speakEvpWord(wordText);
+        showToast(`PAROLA EVP RILEVATA: "${wordText}"`);
+
+        // Record Evidence automatically if EVP REC or AUTO CAP is enabled
+        if (state.evpRecActive || state.autoCap) {
+          captureEvidence('EVP_WORD', wordText, sourceTag);
+        }
+      }
+
+      // --- TRIGGER SPECTRAL PRESENCE / ENTITY MANIFESTATION ---
+      function triggerEntityManifestation(typeLabel = 'ENTITÀ SPETTRALE', customX = null, customY = null) {
+        state.entityPresent = true;
+        state.entityTimer = 150; // ~2.5 seconds active lock
+        state.entityType = typeLabel;
+        state.entityConfidence = Math.min(99, Math.round(78 + Math.random() * 20));
+        state.emfLevel = +(12.5 + Math.random() * 24.0).toFixed(1);
+
+        if (customX !== null && customY !== null) {
+          state.lockTarget.x = customX;
+          state.lockTarget.y = customY;
+        }
+
+        document.getElementById('pipMainFrame').classList.remove('pip-amber');
+        document.getElementById('pipMainFrame').classList.add('pip-violet');
+        document.getElementById('pipEntityBadge').classList.remove('hidden');
+        document.getElementById('entityClassLabel').textContent = typeLabel;
+        document.getElementById('entityClassLabel').classList.add('text-[#ff3b3b]', 'font-bold');
+
+        playAnomalyAlertSound();
+
+        // Automatically emit an EVP word during strong manifestations
+        if (state.spiritBoxActive || Math.random() > 0.45) {
+          const word = EVP_LEXICON[Math.floor(Math.random() * EVP_LEXICON.length)];
+          setTimeout(() => triggerEvpWordDetection(word, 'ECTO_RESONANCE'), 450);
+        }
+
+        // Auto-capture annotated frame if AUTO CAP is active
+        const now = performance.now();
+        if (state.autoCap && (now - state.lastAutoCapTime > 3800)) {
+          state.lastAutoCapTime = now;
+          setTimeout(() => {
+            captureEvidence('ENTITY_SNAP', state.lastEvpWord !== '--- IN ASCOLTO ---' ? state.lastEvpWord : 'ANOMALIA VISIVA', typeLabel);
+          }, 220);
+        }
+      }
+
+      // --- TOAST HELPER ---
+      let toastTimeout = null;
+      function showToast(msg) {
+        const el = document.getElementById('hudToast');
+        el.textContent = msg;
+        el.style.opacity = '1';
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          el.style.opacity = '0';
+        }, 2100);
+      }
+
+      // --- RESIZE HANDLING ---
+      function resizeCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        mainCanvas.width = window.innerWidth * dpr;
+        mainCanvas.height = window.innerHeight * dpr;
+
+        [pipMainCanvas, pipTrace1Canvas, pipTrace2Canvas, radarCanvas, sectorMapCanvas, evpWaveCanvas].forEach(c => {
+          const rect = c.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            c.width = rect.width * dpr;
+            c.height = rect.height * dpr;
+          }
+        });
+
+        procCanvas.width = 96;
+        procCanvas.height = 144;
+        prevFrameLuma = new Float32Array(procCanvas.width * procCanvas.height);
+      }
+      window.addEventListener('resize', resizeCanvases);
+
+      // --- CAMERA INITIALIZATION ---
+      async function initCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('FOTOCAMERA NON SUPPORTATA // MODO SIMULAZIONE');
+          enableDemoMode();
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            },
+            audio: false
+          });
+          video.srcObject = stream;
+          await video.play();
+          state.useCamera = true;
+          state.cameraReady = true;
+          updateSourceUI();
+          showToast('SENSORE OTTICO REALE ATTIVO');
+          playTone(980, 'sine', 0.08);
+        } catch (err) {
+          enableDemoMode();
+          showToast('ACCESSO CAM NEGATO // SIMULAZIONE ATTIVA');
+        }
+      }
+
+      function enableDemoMode() {
+        if (video.srcObject) {
+          video.srcObject.getTracks().forEach(t => t.stop());
+          video.srcObject = null;
+        }
+        state.useCamera = false;
+        state.cameraReady = false;
+        updateSourceUI();
+      }
+
+      function updateSourceUI() {
+        const modeBadge = document.getElementById('modeBadge');
+        const demoSwitch = document.getElementById('demoSceneSwitch');
+        const btnCam = document.getElementById('toolSrcCamera');
+        const btnDemo = document.getElementById('toolSrcDemo');
+
+        if (state.useCamera && state.cameraReady) {
+          modeBadge.textContent = 'ECTO_CORE // LIVE CAM';
+          modeBadge.classList.remove('text-[#d4af37]');
+          modeBadge.classList.add('text-[#4af626]');
+          demoSwitch.classList.add('hidden');
+          btnCam.classList.add('active');
+          btnDemo.classList.remove('active');
+        } else {
+          modeBadge.textContent = `ECTO_CORE // SIM (${state.demoScene.toUpperCase()})`;
+          modeBadge.classList.add('text-[#d4af37]');
+          demoSwitch.classList.remove('hidden');
+          btnDemo.classList.add('active');
+          btnCam.classList.remove('active');
+        }
+      }
+
+      // --- SYNTHETIC PARANORMAL DEMO SCENE RENDERER ---
+      function renderDemoScene(targetCtx, w, h, timeSec) {
+        targetCtx.save();
+
+        // Dark haunted room / corridor atmosphere
+        const bgGrad = targetCtx.createLinearGradient(0, 0, 0, h);
+        bgGrad.addColorStop(0, '#0a0f0c');
+        bgGrad.addColorStop(0.5, '#121914');
+        bgGrad.addColorStop(1, '#060907');
+        targetCtx.fillStyle = bgGrad;
+        targetCtx.fillRect(0, 0, w, h);
+
+        // Perspective architectural walls / doorframe
+        targetCtx.strokeStyle = 'rgba(74, 246, 38, 0.12)';
+        targetCtx.lineWidth = 1.2;
+        if (state.demoScene === 'corridor') {
+          targetCtx.strokeRect(w * 0.28, h * 0.24, w * 0.44, h * 0.54);
+          targetCtx.beginPath();
+          targetCtx.moveTo(0, h * 0.12); targetCtx.lineTo(w * 0.28, h * 0.24);
+          targetCtx.moveTo(w, h * 0.12); targetCtx.lineTo(w * 0.72, h * 0.24);
+          targetCtx.moveTo(0, h * 0.92); targetCtx.lineTo(w * 0.28, h * 0.78);
+          targetCtx.moveTo(w, h * 0.92); targetCtx.lineTo(w * 0.72, h * 0.78);
+          targetCtx.stroke();
+        } else if (state.demoScene === 'bottle') {
+          // Table & glowing artifact silhouette
+          const cx = w * 0.5 + Math.sin(timeSec * 0.8) * 14;
+          const cy = h * 0.58;
+          targetCtx.fillStyle = '#143847';
+          targetCtx.beginPath();
+          targetCtx.roundRect(cx - 34, cy - 85, 68, 170, 18);
+          targetCtx.fill();
+          targetCtx.fillStyle = '#3b1e54';
+          targetCtx.fillRect(cx - 33, cy - 20, 66, 54);
+        } else {
+          // Dimensional portal rings
+          for (let r = 40; r <= 150; r += 35) {
+            targetCtx.beginPath();
+            targetCtx.arc(w * 0.5, h * 0.52, r + Math.sin(timeSec * 2 + r) * 5, 0, Math.PI * 2);
+            targetCtx.stroke();
+          }
+        }
+
+        // Floating ambient ectoplasmic dust orbs
+        for (let i = 0; i < 10; i++) {
+          const ox = w * (0.2 + ((i * 0.17 + Math.sin(timeSec * 0.4 + i) * 0.08) % 0.65));
+          const oy = h * (0.25 + ((i * 0.13 + Math.cos(timeSec * 0.35 + i) * 0.09) % 0.55));
+          const orbGrad = targetCtx.createRadialGradient(ox, oy, 0.5, ox, oy, 9);
+          orbGrad.addColorStop(0, 'rgba(180, 255, 220, 0.65)');
+          orbGrad.addColorStop(1, 'rgba(0, 240, 255, 0)');
+          targetCtx.fillStyle = orbGrad;
+          targetCtx.beginPath();
+          targetCtx.arc(ox, oy, 9, 0, Math.PI * 2);
+          targetCtx.fill();
+        }
+
+        // Spectral Humanoid Shadow/Apparition when entityPresent is active
+        if (state.entityPresent) {
+          const gx = state.lockTarget.x * w + Math.sin(timeSec * 5) * 6;
+          const gy = state.lockTarget.y * h + Math.cos(timeSec * 3.5) * 5;
+          const alpha = Math.min(0.75, state.entityTimer / 90) * (0.65 + Math.sin(timeSec * 12) * 0.2);
+
+          const aura = targetCtx.createRadialGradient(gx, gy, 10, gx, gy, 130);
+          aura.addColorStop(0, `rgba(192, 72, 255, ${alpha * 0.85})`);
+          aura.addColorStop(0.5, `rgba(0, 240, 255, ${alpha * 0.45})`);
+          aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          targetCtx.fillStyle = aura;
+          targetCtx.beginPath();
+          targetCtx.arc(gx, gy, 130, 0, Math.PI * 2);
+          targetCtx.fill();
+
+          // Ethereal head & torso silhouette
+          targetCtx.fillStyle = `rgba(225, 210, 255, ${alpha * 0.65})`;
+          targetCtx.beginPath();
+          targetCtx.arc(gx, gy - 58, 22, 0, Math.PI * 2); // Head
+          targetCtx.moveTo(gx - 38, gy + 75);
+          targetCtx.quadraticCurveTo(gx - 42, gy - 25, gx, gy - 32);
+          targetCtx.quadraticCurveTo(gx + 42, gy - 25, gx + 38, gy + 75);
+          targetCtx.closePath();
+          targetCtx.fill();
+
+          // Glowing spectral eyes
+          targetCtx.fillStyle = `rgba(255, 59, 59, ${alpha})`;
+          targetCtx.beginPath();
+          targetCtx.arc(gx - 8, gy - 60, 2.5, 0, Math.PI * 2);
+          targetCtx.arc(gx + 8, gy - 60, 2.5, 0, Math.PI * 2);
+          targetCtx.fill();
+        }
+
+        targetCtx.restore();
+      }
+
+      // --- APPLY OPTICAL / SPECTRAL COLOR FILTER ---
+      function applyOpticalFilter(w, h) {
+        if (state.filterMode === 'night') {
+          ctx.save();
+          ctx.globalCompositeOperation = 'multiply';
+          ctx.fillStyle = '#39ff14';
+          ctx.fillRect(0, 0, w, h);
+          ctx.restore();
+        } else if (state.filterMode === 'thermal') {
+          ctx.save();
+          ctx.globalCompositeOperation = 'color';
+          ctx.fillStyle = '#d4af37';
+          ctx.fillRect(0, 0, w, h);
+          ctx.restore();
+        } else if (state.filterMode === 'spectral') {
+          ctx.save();
+          ctx.globalCompositeOperation = 'screen';
+          ctx.fillStyle = 'rgba(28, 12, 46, 0.24)';
+          ctx.fillRect(0, 0, w, h);
+          ctx.restore();
+        }
+      }
+
+      // --- COMPUTER VISION: MOTION/ANOMALY DETECTOR + 3D WIREFRAME MESH ---
+      function analyzeAndRenderSpectralMesh(w, h, timeSec) {
+        const pw = procCanvas.width;
+        const ph = procCanvas.height;
+
+        procCtx.drawImage(mainCanvas, 0, 0, pw, ph);
+        const imgData = procCtx.getImageData(0, 0, pw, ph).data;
+
+        if (!prevFrameLuma || prevFrameLuma.length !== pw * ph) {
+          prevFrameLuma = new Float32Array(pw * ph);
+        }
+
+        const edgeThreshold = Math.max(14, 72 - state.meshSensitivity * 56);
+        const motionThreshold = Math.max(16, 62 - state.emfSensitivity * 44);
+
+        const vertices = [];
+        let motionSumX = 0, motionSumY = 0, motionCount = 0;
+
+        const startY = Math.floor(ph * 0.22);
+        const endY = Math.floor(ph * 0.78);
+        const startX = Math.floor(pw * 0.08);
+        const endX = Math.floor(pw * 0.92);
+
+        for (let y = startY; y < endY; y += 2) {
+          for (let x = startX; x < endX; x += 2) {
+            const pIdx = y * pw + x;
+            const idx = pIdx * 4;
+            const idxR = (y * pw + (x + 1)) * 4;
+            const idxD = ((y + 1) * pw + x) * 4;
+
+            const lum = imgData[idx] * 0.3 + imgData[idx + 1] * 0.59 + imgData[idx + 2] * 0.11;
+            const lumR = imgData[idxR] * 0.3 + imgData[idxR + 1] * 0.59 + imgData[idxR + 2] * 0.11;
+            const lumD = imgData[idxD] * 0.3 + imgData[idxD + 1] * 0.59 + imgData[idxD + 2] * 0.11;
+
+            // Frame-to-frame temporal anomaly (sudden shadow or movement)
+            const diff = Math.abs(lum - prevFrameLuma[pIdx]);
+            prevFrameLuma[pIdx] = lum * 0.75 + prevFrameLuma[pIdx] * 0.25;
+
+            const isAnomalousNode = diff > motionThreshold;
+            if (isAnomalousNode) {
+              motionSumX += x / pw;
+              motionSumY += y / ph;
+              motionCount++;
+            }
+
+            const grad = Math.abs(lum - lumR) + Math.abs(lum - lumD);
+            if (grad > edgeThreshold || isAnomalousNode) {
+              const jx = Math.sin(x * 1.7 + timeSec * 4.5) * 1.6;
+              const jy = Math.cos(y * 1.9 + timeSec * 4.5) * 1.6;
+              vertices.push({
+                x: (x / pw) * w + jx,
+                y: (y / ph) * h + jy,
+                strength: Math.min(1, (grad + diff) / 130),
+                anomaly: isAnomalousNode
+              });
+            }
+          }
+        }
+
+        // Evaluate Real-Time EMF & Movement Anomaly Spike
+        const normalizedMotion = motionCount / ((endX - startX) * (endY - startY) * 0.25);
+        state.motionCentroid.energy = normalizedMotion;
+
+        if (motionCount > 14) {
+          const cx = motionSumX / motionCount;
+          const cy = motionSumY / motionCount;
+          state.motionCentroid.x = cx;
+          state.motionCentroid.y = cy;
+
+          if (state.autoMag) {
+            state.lockTarget.x += (cx - state.lockTarget.x) * 0.18;
+            state.lockTarget.y += (cy - state.lockTarget.y) * 0.18;
+            state.roi2.x = cx;
+            state.roi2.y = cy;
+          }
+
+          // Trigger Entity Presence when strong shadow/movement occurs in live camera
+          if (state.useCamera && normalizedMotion > (0.28 - state.emfSensitivity * 0.18) && !state.entityPresent) {
+            triggerEntityManifestation('OMBRA / MOVIMENTO ANOMALO', cx, cy);
+          }
+        }
+
+        // Update EMF milliGauss readout smoothly
+        const baseEmf = 1.2 + Math.sin(timeSec * 2.1) * 0.4 + normalizedMotion * 18;
+        const targetEmf = state.entityPresent ? (14.0 + Math.sin(timeSec * 9) * 8.5 + normalizedMotion * 20) : baseEmf;
+        state.emfLevel += (targetEmf - state.emfLevel) * 0.15;
+
+        // Cap vertex count for 60fps performance
+        const maxVerts = 145;
+        const pts = vertices.length > maxVerts
+          ? vertices.filter((_, idx) => idx % Math.ceil(vertices.length / maxVerts) === 0)
+          : vertices;
+
+        if (pts.length < 3) return pts.length;
+
+        ctx.save();
+        const maxLinkDist = Math.min(w, h) * 0.13;
+
+        for (let i = 0; i < pts.length; i++) {
+          const p1 = pts[i];
+          let links = 0;
+          for (let j = i + 1; j < pts.length; j++) {
+            const p2 = pts[j];
+            const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+
+            if (dist > 8 && dist < maxLinkDist) {
+              ctx.beginPath();
+              ctx.moveTo(p1.x, p1.y);
+              ctx.lineTo(p2.x, p2.y);
+
+              if (p1.anomaly || p2.anomaly || state.entityPresent) {
+                // Violet / Crimson spectral mesh over anomalous silhouettes
+                ctx.strokeStyle = (i % 2 === 0)
+                  ? `rgba(192, 72, 255, ${0.52 * p1.strength})`
+                  : `rgba(255, 59, 59, ${0.48 * p1.strength})`;
+                ctx.lineWidth = 1.1;
+              } else if ((i + j) % 5 === 0) {
+                ctx.strokeStyle = `rgba(0, 240, 255, ${0.38 * p1.strength})`;
+                ctx.lineWidth = 0.85;
+              } else {
+                ctx.strokeStyle = `rgba(57, 255, 20, ${0.46 * p1.strength})`;
+                ctx.lineWidth = 0.95;
+              }
+              ctx.stroke();
+
+              links++;
+              if (links >= 4) break;
+            }
+          }
+
+          ctx.fillStyle = (p1.anomaly || state.entityPresent)
+            ? '#ff3b3b'
+            : (i % 4 === 0 ? '#00f0ff' : '#39ff14');
+          ctx.fillRect(p1.x - 1.3, p1.y - 1.3, 2.6, 2.6);
+        }
+
+        ctx.restore();
+        return pts.length;
+      }
+
+      // --- DRAW TARGETING BOXES, LEADER LINES & CENTRAL RETICLE ---
+      function renderTacticalOverlays(w, h, timeSec) {
+        ctx.save();
+
+        const lx = state.lockTarget.x * w;
+        const ly = state.lockTarget.y * h;
+        const boxSize = Math.min(w, h) * 0.23;
+
+        // Primary Entity Bounding Box
+        ctx.strokeStyle = state.entityPresent ? 'rgba(192, 72, 255, 0.95)' : 'rgba(212, 175, 55, 0.85)';
+        ctx.lineWidth = state.entityPresent ? 1.8 : 1.2;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(lx - boxSize * 0.5, ly - boxSize * 0.65, boxSize, boxSize * 1.3);
+        ctx.setLineDash([]);
+
+        // Corner Ticks
+        const cLen = 11;
+        ctx.strokeStyle = state.entityPresent ? '#ff3b3b' : '#4af626';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(lx - boxSize * 0.5, ly - boxSize * 0.65 + cLen);
+        ctx.lineTo(lx - boxSize * 0.5, ly - boxSize * 0.65);
+        ctx.lineTo(lx - boxSize * 0.5 + cLen, ly - boxSize * 0.65);
+        ctx.moveTo(lx + boxSize * 0.5, ly + boxSize * 0.65 - cLen);
+        ctx.lineTo(lx + boxSize * 0.5, ly + boxSize * 0.65);
+        ctx.lineTo(lx + boxSize * 0.5 - cLen, ly + boxSize * 0.65);
+        ctx.stroke();
+
+        if (state.entityPresent) {
+          ctx.fillStyle = '#e49cff';
+          ctx.font = 'bold 10px "Share Tech Mono", monospace';
+          ctx.fillText(`⚠ ${state.entityType} [${state.entityConfidence}%]`, lx - boxSize * 0.5, ly - boxSize * 0.68);
+        }
+
+        // Leader line to Entity Lock Viewer PIP
+        ctx.strokeStyle = state.entityPresent ? 'rgba(192, 72, 255, 0.55)' : 'rgba(212, 175, 55, 0.42)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly - boxSize * 0.65);
+        ctx.lineTo(w * 0.62, h * 0.15);
+        ctx.stroke();
+
+        // Secondary Spectral ROIs
+        if (!state.useCamera && state.autoMag && !state.entityPresent) {
+          state.roi1.x = 0.36 + Math.sin(timeSec * 0.9) * 0.06;
+          state.roi1.y = 0.47 + Math.cos(timeSec * 0.7) * 0.05;
+          state.roi2.x = 0.64 + Math.cos(timeSec * 1.1) * 0.06;
+          state.roi2.y = 0.53 + Math.sin(timeSec * 0.8) * 0.05;
+        }
+
+        const r1x = state.roi1.x * w;
+        const r1y = state.roi1.y * h;
+        const r2x = state.roi2.x * w;
+        const r2y = state.roi2.y * h;
+
+        ctx.strokeStyle = '#00f0ff';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(r1x - 20, r1y - 20, 40, 40);
+        ctx.fillStyle = '#00f0ff';
+        ctx.font = '9px "Share Tech Mono", monospace';
+        ctx.fillText('ECTO-01', r1x - 20, r1y - 23);
+
+        ctx.strokeStyle = '#ff3b3b';
+        ctx.strokeRect(r2x - 20, r2y - 20, 40, 40);
+        ctx.fillStyle = '#ff3b3b';
+        ctx.fillText('MOTION-02', r2x - 20, r2y - 23);
+
+        // Central HUD Scope Reticle
+        const cx = w * 0.5;
+        const cy = h * 0.54;
+        const rad = Math.min(w, h) * 0.135;
+
+        ctx.strokeStyle = state.entityPresent ? 'rgba(192, 72, 255, 0.7)' : 'rgba(74, 246, 38, 0.5)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(timeSec * (state.entityPresent ? 1.8 : 0.45));
+        ctx.strokeStyle = state.entityPresent ? '#ff3b3b' : 'rgba(212, 175, 55, 0.75)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([14, 10]);
+        ctx.beginPath();
+        ctx.arc(0, 0, rad * 0.74, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // --- UPDATE 3 PIP ZOOM WINDOWS ---
+      function renderPipWindows() {
+        const mw = mainCanvas.width;
+        const mh = mainCanvas.height;
+        if (mw === 0 || mh === 0) return;
+
+        // 1. Main Entity Lock Viewer PIP
+        const pw = pipMainCanvas.width;
+        const ph = pipMainCanvas.height;
+        const cropW = mw / state.macroZoom;
+        const cropH = cropW * (ph / pw);
+        const sx = Math.max(0, Math.min(mw - cropW, state.lockTarget.x * mw - cropW * 0.5));
+        const sy = Math.max(0, Math.min(mh - cropH, state.lockTarget.y * mh - cropH * 0.5));
+
+        pipMainCtx.clearRect(0, 0, pw, ph);
+        pipMainCtx.drawImage(mainCanvas, sx, sy, cropW, cropH, 0, 0, pw, ph);
+
+        pipMainCtx.strokeStyle = state.entityPresent ? '#c048ff' : 'rgba(212, 175, 55, 0.9)';
+        pipMainCtx.lineWidth = 1.2;
+        pipMainCtx.beginPath();
+        pipMainCtx.arc(pw * 0.5, ph * 0.5, 13, 0, Math.PI * 2);
+        pipMainCtx.moveTo(pw * 0.5 - 20, ph * 0.5);
+        pipMainCtx.lineTo(pw * 0.5 + 20, ph * 0.5);
+        pipMainCtx.moveTo(pw * 0.5, ph * 0.5 - 20);
+        pipMainCtx.lineTo(pw * 0.5, ph * 0.5 + 20);
+        pipMainCtx.stroke();
+
+        // 2. SPECTRAL TRACE-01 PIP
+        const t1w = pipTrace1Canvas.width;
+        const t1h = pipTrace1Canvas.height;
+        const c1w = mw / 3.8;
+        const c1h = c1w * (t1h / t1w);
+        const s1x = Math.max(0, Math.min(mw - c1w, state.roi1.x * mw - c1w * 0.5));
+        const s1y = Math.max(0, Math.min(mh - c1h, state.roi1.y * mh - c1h * 0.5));
+
+        pipTrace1Ctx.clearRect(0, 0, t1w, t1h);
+        pipTrace1Ctx.drawImage(mainCanvas, s1x, s1y, c1w, c1h, 0, 0, t1w, t1h);
+        pipTrace1Ctx.strokeStyle = '#00f0ff';
+        pipTrace1Ctx.strokeRect(t1w * 0.5 - 12, t1h * 0.5 - 12, 24, 24);
+
+        // 3. SPECTRAL TRACE-02 PIP
+        const t2w = pipTrace2Canvas.width;
+        const t2h = pipTrace2Canvas.height;
+        const c2w = mw / 3.8;
+        const c2h = c2w * (t2h / t2w);
+        const s2x = Math.max(0, Math.min(mw - c2w, state.roi2.x * mw - c2w * 0.5));
+        const s2y = Math.max(0, Math.min(mh - c2h, state.roi2.y * mh - c2h * 0.5));
+
+        pipTrace2Ctx.clearRect(0, 0, t2w, t2h);
+        pipTrace2Ctx.drawImage(mainCanvas, s2x, s2y, c2w, c2h, 0, 0, t2w, t2h);
+        pipTrace2Ctx.strokeStyle = '#ff3b3b';
+        pipTrace2Ctx.strokeRect(t2w * 0.5 - 12, t2h * 0.5 - 12, 24, 24);
+      }
+
+      // --- RENDER SPIRIT BOX & EVP AUDIO WAVEFORM ---
+      function renderEvpWaveform(timeSec) {
+        const ww = evpWaveCanvas.width;
+        const wh = evpWaveCanvas.height;
+        if (ww === 0 || wh === 0) return;
+
+        evpWaveCtx.fillStyle = '#050806';
+        evpWaveCtx.fillRect(0, 0, ww, wh);
+
+        // Read live microphone volume if active
+        let amp = 0.08;
+        if (micAnalyser && micDataArray) {
+          micAnalyser.getByteFrequencyData(micDataArray);
+          let sum = 0;
+          for (let i = 0; i < micDataArray.length; i++) sum += micDataArray[i];
+          state.micAudioLevel = sum / (micDataArray.length * 255);
+          amp = Math.max(0.1, state.micAudioLevel * 2.4);
+
+          // Trigger phonetic EVP word if a sudden audio whisper/spike hits the microphone
+          if (state.micAudioLevel > 0.24 && Math.random() > 0.82) {
+            const word = EVP_LEXICON[Math.floor(Math.random() * EVP_LEXICON.length)];
+            triggerEvpWordDetection(word, 'AUDIO_SPIKE');
+          }
+        } else if (state.spiritBoxActive || state.entityPresent) {
+          amp = 0.35 + Math.abs(Math.sin(timeSec * 14)) * 0.45;
+        }
+
+        evpWaveCtx.strokeStyle = state.entityPresent ? '#ff3b3b' : '#c048ff';
+        evpWaveCtx.lineWidth = 1.4;
+        evpWaveCtx.beginPath();
+        for (let x = 0; x < ww; x += 2) {
+          const norm = x / ww;
+          const envelope = Math.sin(norm * Math.PI);
+          const wave = Math.sin(x * 0.35 + timeSec * 22) * Math.cos(x * 0.14 - timeSec * 9);
+          const y = wh * 0.5 + wave * (wh * 0.42) * amp * envelope;
+          if (x === 0) evpWaveCtx.moveTo(x, y);
+          else evpWaveCtx.lineTo(x, y);
+        }
+        evpWaveCtx.stroke();
+
+        // Spirit Box Frequency Sweep Logic
+        if (state.spiritBoxActive && state.frameCount % 5 === 0) {
+          state.sbFrequency += 0.3;
+          if (state.sbFrequency > 107.9) state.sbFrequency = 87.5;
+          document.getElementById('sbFreqText').textContent = `${state.sbFrequency.toFixed(1)} MHz [SWEEP]`;
+
+          // Periodic Spirit Box phonetic response
+          if (Math.random() < (0.025 + state.emfSensitivity * 0.03)) {
+            const word = EVP_LEXICON[Math.floor(Math.random() * EVP_LEXICON.length)];
+            triggerEvpWordDetection(word, 'SPIRIT_BOX');
+          }
+        }
+      }
+
+      // --- RENDER CIRCULAR ECTO-RADAR ---
+      function renderRadar(timeSec) {
+        const rw = radarCanvas.width;
+        const rh = radarCanvas.height;
+        const cx = rw * 0.5;
+        const cy = rh * 0.5;
+        const maxR = Math.min(cx, cy) - 3;
+
+        radarCtx.clearRect(0, 0, rw, rh);
+
+        radarCtx.strokeStyle = 'rgba(74, 246, 38, 0.35)';
+        radarCtx.lineWidth = 1;
+        [0.33, 0.66, 1.0].forEach(r => {
+          radarCtx.beginPath();
+          radarCtx.arc(cx, cy, maxR * r, 0, Math.PI * 2);
+          radarCtx.stroke();
+        });
+
+        const angle = (timeSec * 2.5) % (Math.PI * 2);
+        radarCtx.save();
+        radarCtx.translate(cx, cy);
+        radarCtx.rotate(angle);
+
+        const sweepGrad = radarCtx.createLinearGradient(0, 0, maxR, 0);
+        sweepGrad.addColorStop(0, state.entityPresent ? 'rgba(192, 72, 255, 0.7)' : 'rgba(74, 246, 38, 0.6)');
+        sweepGrad.addColorStop(1, 'rgba(74, 246, 38, 0.04)');
+        radarCtx.fillStyle = sweepGrad;
+        radarCtx.beginPath();
+        radarCtx.moveTo(0, 0);
+        radarCtx.arc(0, 0, maxR, -0.45, 0);
+        radarCtx.closePath();
+        radarCtx.fill();
+        radarCtx.restore();
+
+        // Entity Blip on Radar
+        const bx = cx + (state.lockTarget.x - 0.5) * maxR * 1.4;
+        const by = cy + (state.lockTarget.y - 0.5) * maxR * 1.4;
+        radarCtx.fillStyle = state.entityPresent ? '#ff3b3b' : '#d4af37';
+        radarCtx.beginPath();
+        radarCtx.arc(bx, by, state.entityPresent ? 3.5 : 2.5, 0, Math.PI * 2);
+        radarCtx.fill();
+      }
+
+      // --- RENDER EXPANDED SECTOR MINIMAP ---
+      function renderSectorMap() {
+        if (!state.mapOpen) return;
+        const sw = sectorMapCanvas.width;
+        const sh = sectorMapCanvas.height;
+        sectorMapCtx.fillStyle = '#060a06';
+        sectorMapCtx.fillRect(0, 0, sw, sh);
+
+        sectorMapCtx.strokeStyle = 'rgba(74, 246, 38, 0.2)';
+        sectorMapCtx.lineWidth = 1;
+        for (let x = 0; x < sw; x += 22) {
+          sectorMapCtx.beginPath();
+          sectorMapCtx.moveTo(x, 0);
+          sectorMapCtx.lineTo(x, sh);
+          sectorMapCtx.stroke();
+        }
+        for (let y = 0; y < sh; y += 22) {
+          sectorMapCtx.beginPath();
+          sectorMapCtx.moveTo(0, y);
+          sectorMapCtx.lineTo(sw, y);
+          sectorMapCtx.stroke();
+        }
+
+        const ox = sw * 0.5;
+        const oy = sh * 0.88;
+        sectorMapCtx.fillStyle = '#4af626';
+        sectorMapCtx.beginPath();
+        sectorMapCtx.arc(ox, oy, 4, 0, Math.PI * 2);
+        sectorMapCtx.fill();
+
+        const tx = sw * (0.2 + state.lockTarget.x * 0.6);
+        const ty = sh * (0.15 + state.lockTarget.y * 0.6);
+        sectorMapCtx.strokeStyle = state.entityPresent ? '#c048ff' : '#d4af37';
+        sectorMapCtx.lineWidth = 1.6;
+        sectorMapCtx.strokeRect(tx - 6, ty - 6, 12, 12);
+        sectorMapCtx.fillStyle = state.entityPresent ? '#e49cff' : '#d4af37';
+        sectorMapCtx.font = '10px "Share Tech Mono", monospace';
+        sectorMapCtx.fillText(
+          state.entityPresent ? `ENTITÀ [${state.emfLevel.toFixed(1)} mG]` : `SETTORE [${Math.round(state.lockTarget.x * 100)},${Math.round(state.lockTarget.y * 100)}]`,
+          tx + 9,
+          ty + 3
+        );
+      }
+
+      // --- UPDATE TELEMETRY TEXT & EMF METER ---
+      function updateTelemetryText(nodeCount, timeSec) {
+        if (state.frameCount % 6 !== 0) return;
+
+        const emfStr = `${state.emfLevel.toFixed(1)} mG`;
+        const emfEl = document.getElementById('emfValueText');
+        const emfBar = document.getElementById('emfBarFill');
+        emfEl.textContent = emfStr;
+
+        const pct = Math.min(100, (state.emfLevel / 35) * 100);
+        emfBar.style.width = `${pct}%`;
+
+        if (state.emfLevel > 15) {
+          emfEl.className = 'text-[#ff3b3b] font-bold blink';
+          emfBar.className = 'h-full bg-[#ff3b3b] transition-all duration-150';
+        } else if (state.emfLevel > 6) {
+          emfEl.className = 'text-[#d4af37] font-bold';
+          emfBar.className = 'h-full bg-[#d4af37] transition-all duration-150';
+        } else {
+          emfEl.className = 'text-[#4af626]';
+          emfBar.className = 'h-full bg-[#4af626] transition-all duration-150';
+        }
+
+        const tx = Math.round(state.lockTarget.x * 640);
+        const ty = Math.round(state.lockTarget.y * 480);
+        document.getElementById('mainLockCoords').textContent = `X:${tx} Y:${ty} EMF:${emfStr}`;
+        document.getElementById('trace1Coords').textContent = `ID:01 ECTO:${Math.min(99, Math.round(pct))}% ΔX:${(state.roi1.x - 0.5).toFixed(2)}`;
+        document.getElementById('trace2Coords').textContent = `ID:02 MOT:${Math.round(state.motionCentroid.energy * 100)}% ΔY:${(state.roi2.y - 0.5).toFixed(2)}`;
+
+        const stability = Math.max(12, Math.round(99 - pct * 0.75));
+        const tempDelta = (-0.2 - (pct / 100) * 6.8).toFixed(1);
+        const presLabel = state.entityPresent
+          ? `<span class="text-[#ff3b3b] font-bold">RILEVATA!</span>`
+          : 'NESSUNA';
+
+        document.getElementById('telemetryStream').innerHTML = `
+          <div>STABILITÀ: ${stability}%</div>
+          <div>MESH_NODES: ${nodeCount}</div>
+          <div>PRESENZA: ${presLabel}</div>
+          <div>EVP_REC: ${state.evpRecActive ? '<span class="text-[#c048ff]">ATTIVO</span>' : 'STANDBY'}</div>
+          <div>TEMP_Δ: ${tempDelta}°C</div>
+        `;
+      }
+
+      // --- CAPTURE PARANORMAL EVIDENCE (IMAGE + EVP WORD + EMF TELEMETRY) ---
+      function captureEvidence(kind = 'MANUAL_SNAP', evpWord = '', details = 'SCANSIONE') {
+        const flash = document.getElementById('shutterFlash');
+        flash.classList.remove('shutter-flash');
+        void flash.offsetWidth;
+        flash.classList.add('shutter-flash');
+        playShutterSound();
+
+        const snapCanvas = document.createElement('canvas');
+        snapCanvas.width = mainCanvas.width;
+        snapCanvas.height = mainCanvas.height;
+        const sCtx = snapCanvas.getContext('2d');
+
+        // 1. Main Canvas with 3D Spectral Mesh
+        sCtx.drawImage(mainCanvas, 0, 0);
+
+        const sw = snapCanvas.width;
+        const sh = snapCanvas.height;
+        const pad = sw * 0.03;
+
+        // 2. Embed Entity Lock Zoom PIP
+        const pipW = sw * 0.54;
+        const pipH = sh * 0.135;
+        sCtx.strokeStyle = state.entityPresent ? '#c048ff' : '#d4af37';
+        sCtx.lineWidth = 3;
+        sCtx.strokeRect(sw - pipW - pad, pad * 1.8, pipW, pipH);
+        sCtx.drawImage(pipMainCanvas, sw - pipW - pad, pad * 1.8, pipW, pipH);
+
+        // 3. Footer Paranormal Evidence Stamp (EMF + Detected Word + Timestamp)
+        const footerH = pad * 3.1;
+        sCtx.fillStyle = 'rgba(8, 10, 14, 0.88)';
+        sCtx.fillRect(pad, sh - footerH - pad, sw - pad * 2, footerH);
+        sCtx.strokeStyle = '#c048ff';
+        sCtx.lineWidth = 2;
+        sCtx.strokeRect(pad, sh - footerH - pad, sw - pad * 2, footerH);
+
+        const now = new Date();
+        const ts = now.toLocaleTimeString('it-IT');
+        const wordClean = (evpWord && evpWord !== '--- IN ASCOLTO ---') ? evpWord : 'NESSUNA PAROLA';
+
+        sCtx.fillStyle = '#e49cff';
+        sCtx.font = `bold ${Math.max(16, Math.floor(sw * 0.026))}px monospace`;
+        sCtx.fillText(`PARANORMAL LOG // ${kind} [${ts}]`, pad * 1.6, sh - footerH + pad * 0.3);
+
+        sCtx.fillStyle = '#4af626';
+        sCtx.font = `bold ${Math.max(15, Math.floor(sw * 0.024))}px monospace`;
+        sCtx.fillText(`EMF: ${state.emfLevel.toFixed(1)} mG | EVP: "${wordClean}"`, pad * 1.6, sh - pad * 1.5);
+
+        const dataUrl = snapCanvas.toDataURL('image/jpeg', 0.88);
+        state.archive.unshift({
+          id: Date.now(),
+          kind,
+          timestamp: ts,
+          emf: `${state.emfLevel.toFixed(1)} mG`,
+          word: wordClean,
+          details,
+          coords: document.getElementById('mainLockCoords').textContent,
+          image: dataUrl
+        });
+
+        document.getElementById('archiveCountBadge').textContent = state.archive.length;
+        if (kind === 'MANUAL_SNAP') {
+          showToast('PROVA VISIVA & EVP SALVATA');
+        }
+      }
+
+      // --- RENDER EVIDENCE ARCHIVE MODAL ---
+      function renderArchiveModal() {
+        const grid = document.getElementById('archiveGrid');
+        const stats = document.getElementById('archiveStatsText');
+
+        const filtered = state.archive.filter(item => {
+          if (state.archiveFilter === 'EVP') return item.word !== 'NESSUNA PAROLA';
+          if (state.archiveFilter === 'ENTITY') return item.kind !== 'EVP_WORD';
+          return true;
+        });
+
+        stats.textContent = `${filtered.length} / ${state.archive.length} PROVE IN REGISTRO`;
+
+        if (filtered.length === 0) {
+          grid.innerHTML = `
+            <div class="col-span-full py-14 text-center text-xs text-[#4af626]/65 border border-dashed border-[#c048ff]/40 rounded p-4">
+              NESSUNA PROVA PARANORMALE REGISTRATA IN QUESTA CATEGORIA.<br/><br/>
+              USA <span class="text-[#e49cff] font-bold">SIMULA ENTITÀ</span>, ATTIVA <span class="text-[#e49cff] font-bold">SPIRIT BOX / EVP REC</span> O PREMI <span class="text-[#4af626] font-bold">SNAP</span>.
+            </div>
+          `;
+          return;
+        }
+
+        grid.innerHTML = filtered.map(item => `
+          <div class="border border-[#c048ff]/55 bg-[#0c1014] rounded overflow-hidden flex flex-col shadow-lg">
+            <div class="relative">
+              <img src="${item.image}" alt="${item.kind}" class="w-full h-40 object-cover border-b border-[#c048ff]/35" />
+              <span class="absolute top-1.5 left-1.5 bg-[#080c08]/85 border border-[#d4af37] text-[#d4af37] text-[8px] font-bold px-1.5 py-0.5 rounded">
+                ${item.emf}
+              </span>
+              <span class="absolute top-1.5 right-1.5 bg-[#1a0b24]/90 border border-[#c048ff] text-[#e49cff] text-[8px] font-bold px-1.5 py-0.5 rounded">
+                ${item.timestamp}
+              </span>
+            </div>
+            <div class="p-2.5 text-[9.5px] space-y-1 flex-1 flex flex-col justify-between">
+              <div>
+                <div class="text-[#4af626]/75 text-[8px] uppercase">${item.kind} // ${item.details}</div>
+                <div class="text-xs font-bold text-[#e49cff] mt-0.5">
+                  EVP: « ${item.word} »
+                </div>
+                <div class="text-[#4af626]/70 text-[8px] mt-0.5 truncate">${item.coords}</div>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5 pt-2">
+                <button data-speak="${item.word}" class="replay-evp-btn py-1 rounded border border-[#c048ff]/70 bg-[#c048ff]/15 text-[#e49cff] font-bold hover:bg-[#c048ff]/30">
+                  🔊 ASCOLTA EVP
+                </button>
+                <a href="${item.image}" download="PROVA_${item.id}.jpg" class="text-center py-1 rounded border border-[#4af626]/70 bg-[#4af626]/15 text-[#4af626] font-bold hover:bg-[#4af626]/30">
+                  ⬇ SCARICA JPG
+                </a>
+              </div>
+            </div>
+          </div>
+        `).join('');
+
+        // Bind replay buttons inside archive cards
+        grid.querySelectorAll('.replay-evp-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const w = btn.getAttribute('data-speak');
+            if (w && w !== 'NESSUNA PAROLA') {
+              speakEvpWord(w);
+              showToast(`RIPRODUZIONE EVP: "${w}"`);
+            } else {
+              playAnomalyAlertSound();
+              showToast('NESSUNA PAROLA VOCALE IN QUESTO SCATTO');
+            }
+          });
+        });
+      }
+
+      // --- EXPORT TEXT REPORT OF ALL PARANORMAL EVIDENCE ---
+      function exportEvidenceReport() {
+        if (state.archive.length === 0) {
+          showToast('NESSUNA PROVA DA ESPORTARE');
+          return;
+        }
+        const lines = [
+          '====================================================',
+          'PARANORMAL SPECTRAL HUD // REPORT INDAGINE EVP & EMF',
+          `DATA ESPORTAZIONE: ${new Date().toLocaleString('it-IT')}`,
+          '====================================================',
+          ''
+        ];
+        state.archive.forEach((item, idx) => {
+          lines.push(`#${idx + 1} [${item.timestamp}] TIPO: ${item.kind}`);
+          lines.push(`   CAMPO EMF: ${item.emf} | DETTAGLI: ${item.details}`);
+          lines.push(`   PAROLA EVP RILEVATA: "${item.word}"`);
+          lines.push(`   TELEMETRIA: ${item.coords}`);
+          lines.push('----------------------------------------------------');
+        });
+
+        const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `REPORT_PARANORMALE_${Date.now()}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('REPORT TXT ESPORTATO');
+      }
+
+      // --- MAIN REAL-TIME RENDER LOOP ---
+      function mainLoop(now) {
+        const timeSec = now * 0.001;
+        state.frameCount++;
+
+        if (now - state.lastFpsTime >= 500) {
+          state.fps = Math.round((state.frameCount * 1000) / (now - state.lastFpsTime));
+          const fpsEl = document.getElementById('fpsReadout');
+          if (fpsEl) fpsEl.textContent = `${Math.min(60, state.fps)} FPS`;
+          state.frameCount = 0;
+          state.lastFpsTime = now;
+        }
+
+        // Countdown active entity manifestation
+        if (state.entityPresent) {
+          state.entityTimer--;
+          if (state.entityTimer <= 0) {
+            state.entityPresent = false;
+            state.entityType = 'NESSUNA';
+            document.getElementById('pipMainFrame').classList.add('pip-amber');
+            document.getElementById('pipMainFrame').classList.remove('pip-violet');
+            document.getElementById('pipEntityBadge').classList.add('hidden');
+            document.getElementById('entityClassLabel').textContent = 'SCAN AMBIENTALE';
+            document.getElementById('entityClassLabel').classList.remove('text-[#ff3b3b]', 'font-bold');
+          }
+        }
+
+        const w = mainCanvas.width;
+        const h = mainCanvas.height;
+
+        // 1. Draw Live Camera or Haunted Simulation Scene
+        if (state.useCamera && state.cameraReady && video.readyState >= 2) {
+          const vw = video.videoWidth;
+          const vh = video.videoHeight;
+          const scale = Math.max(w / vw, h / vh);
+          const dw = vw * scale;
+          const dh = vh * scale;
+          ctx.drawImage(video, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
+        } else {
+          renderDemoScene(ctx, w, h, timeSec);
+        }
+
+        // 2. Apply Spectral / Night Vision / Thermal Filter
+        applyOpticalFilter(w, h);
+
+        // 3. Analyze Motion/Shadows & Render 3D Neon Wireframe Mesh
+        const nodeCount = analyzeAndRenderSpectralMesh(w, h, timeSec);
+
+        // 4. Render Reticles, Bounding Boxes & Leader Lines
+        renderTacticalOverlays(w, h, timeSec);
+
+        // 5. Render Zoomed PIP Windows
+        renderPipWindows();
+
+        // 6. Render Spirit Box Waveform, Radar & Sector Map
+        renderEvpWaveform(timeSec);
+        renderRadar(timeSec);
+        renderSectorMap();
+
+        // 7. Update HUD Telemetry Readouts
+        updateTelemetryText(nodeCount, timeSec);
+
+        requestAnimationFrame(mainLoop);
+      }
+
+      // --- INTERACTIVE EVENT LISTENERS ---
+      mainCanvas.addEventListener('pointerdown', (e) => {
+        ensureAudioCtx();
+        const rect = mainCanvas.getBoundingClientRect();
+        const nx = (e.clientX - rect.left) / rect.width;
+        const ny = (e.clientY - rect.top) / rect.height;
+
+        state.lockTarget.x = Math.max(0.1, Math.min(0.9, nx));
+        state.lockTarget.y = Math.max(0.18, Math.min(0.82, ny));
+
+        state.autoMag = false;
+        document.getElementById('btnAutoMag').classList.remove('active');
+        document.getElementById('captureStatusText').textContent = `MIRINO AGGANCIATO // X:${Math.round(nx * 100)} Y:${Math.round(ny * 100)}`;
+        playTone(1050, 'sine', 0.06, 0.09);
+      });
+
+      // Simulate Spectral Entity Button (Immediate test of entity lock + EVP word + auto-record)
+      document.getElementById('simEntityBtn').addEventListener('click', () => {
+        ensureAudioCtx();
+        const rx = 0.35 + Math.random() * 0.3;
+        const ry = 0.42 + Math.random() * 0.22;
+        const types = ['APPARIZIONE CLASSE-A', 'OMBRA TERMICA', 'SFERA ECTOPLASMATICA', 'ANOMALIA DIMENSIONALE'];
+        const chosen = types[Math.floor(Math.random() * types.length)];
+        triggerEntityManifestation(chosen, rx, ry);
+        showToast(`⚠ RILEVATA ${chosen}`);
+      });
+
+      document.getElementById('toggleSourceBtn').addEventListener('click', () => {
+        ensureAudioCtx();
+        if (state.useCamera) {
+          enableDemoMode();
+          showToast('SIMULAZIONE SPETTRALE ATTIVA');
+        } else {
+          initCamera();
+        }
+      });
+
+      document.getElementById('nextSceneBtn').addEventListener('click', () => {
+        const order = ['corridor', 'bottle', 'seance'];
+        const nextIdx = (order.indexOf(state.demoScene) + 1) % order.length;
+        state.demoScene = order[nextIdx];
+        updateSourceUI();
+        showToast(`AMBIENTE: ${state.demoScene.toUpperCase()}`);
+      });
+
+      document.getElementById('btnAutoMag').addEventListener('click', function () {
+        state.autoMag = !state.autoMag;
+        this.classList.toggle('active', state.autoMag);
+        showToast(state.autoMag ? 'AUTO TRACKING: ATTIVO' : 'AUTO TRACKING: MANUALE');
+        playTone(780, 'sine', 0.06);
+      });
+
+      // EVP REC Button (Activates Microphone + SpeechRecognition + Auto-Logging of Words)
+      document.getElementById('btnDataRec').addEventListener('click', function () {
+        ensureAudioCtx();
+        state.evpRecActive = !state.evpRecActive;
+        this.classList.toggle('alert-active', state.evpRecActive);
+        if (state.evpRecActive) {
+          initMicrophoneEvp();
+        } else {
+          stopMicrophoneEvp();
+          showToast('REGISTRAZIONE EVP FERMATA');
+        }
+      });
+
+      // Spirit Box Button (Activates Radio Frequency Sweep + Static + Phonetic Ghost Decoder)
+      document.getElementById('btnSpiritBox').addEventListener('click', function () {
+        ensureAudioCtx();
+        state.spiritBoxActive = !state.spiritBoxActive;
+        this.classList.toggle('spectral-active', state.spiritBoxActive);
+        if (state.spiritBoxActive) {
+          startSpiritBoxAudio();
+          showToast('SPIRIT BOX ATTIVO // SCANSIONE FREQUENZE');
+        } else {
+          stopSpiritBoxAudio();
+          document.getElementById('sbFreqText').textContent = `${state.sbFrequency.toFixed(1)} MHz [OFF]`;
+          showToast('SPIRIT BOX SPENTO');
+        }
+      });
+
+      // Evidence Archive Modal
+      document.getElementById('btnArchive').addEventListener('click', () => {
+        renderArchiveModal();
+        document.getElementById('archiveModal').classList.remove('hidden');
+        playTone(860, 'sine', 0.06);
+      });
+
+      document.getElementById('closeArchiveBtn').addEventListener('click', () => {
+        document.getElementById('archiveModal').classList.add('hidden');
+      });
+
+      document.querySelectorAll('.arch-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.arch-filter-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.archiveFilter = btn.dataset.archFilter;
+          renderArchiveModal();
+        });
+      });
+
+      document.getElementById('exportLogBtn').addEventListener('click', exportEvidenceReport);
+
+      document.getElementById('clearArchiveBtn').addEventListener('click', () => {
+        state.archive = [];
+        document.getElementById('archiveCountBadge').textContent = '0';
+        renderArchiveModal();
+        showToast('REGISTRO PROVE SVUOTATO');
+      });
+
+      // Sector Minimap
+      function toggleSectorMap() {
+        state.mapOpen = !state.mapOpen;
+        document.getElementById('tacticalMapOverlay').classList.toggle('hidden', !state.mapOpen);
+        document.getElementById('btnMap').classList.toggle('active', state.mapOpen);
+        document.getElementById('btnMinimap').classList.toggle('active', state.mapOpen);
+        if (state.mapOpen) resizeCanvases();
+        playTone(760, 'sine', 0.06);
+      }
+
+      document.getElementById('btnMap').addEventListener('click', toggleSectorMap);
+      document.getElementById('btnMinimap').addEventListener('click', toggleSectorMap);
+      document.getElementById('closeMapBtn').addEventListener('click', toggleSectorMap);
+
+      document.getElementById('btnAutoCap').addEventListener('click', function () {
+        state.autoCap = !state.autoCap;
+        this.classList.toggle('active', state.autoCap);
+        showToast(state.autoCap ? 'AUTO-SALVATAGGIO PROVE: ON' : 'AUTO-SALVATAGGIO PROVE: OFF');
+        playTone(880, 'sine', 0.06);
+      });
+
+      document.getElementById('btnSnap').addEventListener('click', () => {
+        ensureAudioCtx();
+        captureEvidence('MANUAL_SNAP', state.lastEvpWord, state.entityPresent ? state.entityType : 'SCATTO TATTICO');
+      });
+
+      // Tools Drawer
+      document.getElementById('btnTools').addEventListener('click', () => {
+        document.getElementById('toolsModal').classList.remove('hidden');
+        playTone(820, 'sine', 0.06);
+      });
+
+      document.getElementById('closeToolsBtn').addEventListener('click', () => {
+        document.getElementById('toolsModal').classList.add('hidden');
+      });
+
+      document.getElementById('toolSrcCamera').addEventListener('click', initCamera);
+      document.getElementById('toolSrcDemo').addEventListener('click', () => {
+        enableDemoMode();
+        showToast('SIMULAZIONE SPETTRALE ATTIVA');
+      });
+
+      document.querySelectorAll('.scene-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.scene-opt').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.demoScene = btn.dataset.scene;
+          enableDemoMode();
+          showToast(`AMBIENTE: ${state.demoScene.toUpperCase()}`);
+        });
+      });
+
+      document.querySelectorAll('.filter-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.filter-opt').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.filterMode = btn.dataset.filter;
+          document.getElementById('filterModeLabel').textContent = `FLT: ${state.filterMode.toUpperCase()}`;
+          playTone(790, 'sine', 0.05);
+        });
+      });
+
+      document.getElementById('emfSensSlider').addEventListener('input', (e) => {
+        const val = parseInt(e.target.value, 10);
+        state.emfSensitivity = val / 100;
+        document.getElementById('emfSensVal').textContent = `${val}%`;
+      });
+
+      document.getElementById('meshSensSlider').addEventListener('input', (e) => {
+        const val = parseInt(e.target.value, 10);
+        state.meshSensitivity = val / 100;
+        document.getElementById('meshSensVal').textContent = `${val}%`;
+      });
+
+      document.getElementById('toggleRadioStaticBtn').addEventListener('click', function () {
+        state.radioStaticAudio = !state.radioStaticAudio;
+        this.classList.toggle('active', state.radioStaticAudio);
+        this.textContent = `AUDIO RADIO: ${state.radioStaticAudio ? 'ON' : 'OFF'}`;
+        if (!state.radioStaticAudio) stopSpiritBoxAudio();
+        else if (state.spiritBoxActive) startSpiritBoxAudio();
+      });
+
+      document.getElementById('toggleVoiceSynthBtn').addEventListener('click', function () {
+        state.voiceSynthAudio = !state.voiceSynthAudio;
+        this.classList.toggle('active', state.voiceSynthAudio);
+        this.textContent = `VOCE EVP SINT: ${state.voiceSynthAudio ? 'ON' : 'OFF'}`;
+      });
+
+      // --- BOOTSTRAP APPLICATION ---
+      window.addEventListener('load', () => {
+        resizeCanvases();
+        updateSourceUI();
+        initCamera();
+        requestAnimationFrame(mainLoop);
+      });
+    })();
+  </script>
+</body>
+</html>
