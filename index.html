@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="it">
+
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>ZAZAV AI HUB</title>
+
+<style>
+
+*{
+margin:0;
+padding:0;
+box-sizing:border-box;
+font-family:Segoe UI,sans-serif;
+}
+
+body{
+background:#030712;
+color:white;
+}
+
+header{
+background:#071827;
+padding:25px;
+text-align:center;
+position:sticky;
+top:0;
+z-index:100;
+}
+
+header h1{
+color:#00e5ff;
+font-size:40px;
+}
+
+header p{
+margin-top:10px;
+color:#7ddfff;
+}
+
+.search{
+margin-top:20px;
+}
+
+input{
+width:80%;
+max-width:600px;
+padding:12px;
+border:none;
+border-radius:10px;
+font-size:16px;
+}
+
+.hero{
+height:350px;
+display:flex;
+flex-direction:column;
+justify-content:center;
+align-items:center;
+background:
+linear-gradient(
+135deg,
+#00111d,
+#003b5c);
+}
+
+.hero h2{
+font-size:50px;
+color:#00e5ff;
+}
+
+.hero p{
+margin-top:15px;
+font-size:20px;
+}
+
+.apps{
+padding:40px;
+}
+
+.section-title{
+font-size:30px;
+color:#00e5ff;
+margin-bottom:20px;
+}
+
+.grid{
+display:grid;
+grid-template-columns:
+repeat(
+auto-fit,
+minmax(300px,1fr)
+);
+gap:20px;
+}
+
+.card{
+background:#0f172a;
+border-radius:20px;
+overflow:hidden;
+transition:0.3s;
+box-shadow:
+0 0 15px
+rgba(0,229,255,.1);
+}
+
+.card:hover{
+transform:translateY(-5px);
+box-shadow:
+0 0 25px
+rgba(0,229,255,.4);
+}
+
+.card img{
+width:100%;
+height:180px;
+object-fit:cover;
+}
+
+.info{
+padding:20px;
+}
+
+.info h3{
+color:#00e5ff;
+margin-bottom:10px;
+}
+
+.buttons{
+display:flex;
+gap:10px;
+margin-top:15px;
+}
+
+.btn{
+flex:1;
+padding:10px;
+border:none;
+text-decoration:none;
+text-align:center;
+border-radius:10px;
+font-weight:bold;
+}
+
+.open{
+background:#00e5ff;
+color:black;
+}
+
+.download{
+background:#334155;
+color:white;
+}
+
+footer{
+margin-top:50px;
+padding:30px;
+text-align:center;
+background:#071827;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<header>
+
+<h1>🚀 ZAZAV AI HUB</h1>
+
+<p>
+Tutte le mie applicazioni AI
+</p>
+
+<div class="search">
+<input
+id="search"
+type="text"
+placeholder="Cerca applicazione..."
+onkeyup="filterApps()">
+</div>
+
+</header>
+
+<section class="hero">
+
+<h2>J.A.R.V.I.S. COLLECTION</h2>
+
+<p>
+AI - Utility - WiFi - LTE - Domotica
+</p>
+
+</section>
+
+<section class="apps">
+
+<div class="section-title">
+Applicazioni
+</div>
+
+<div class="grid" id="appGrid">
+
+<div class="card">
+
+<img src="https://picsum.photos/600/300?1">
+
+<div class="info">
+
+<h3>J.A.R.V.I.S.</h3>
+
+<p>
+Assistente AI futuristico.
+</p>
+
+<div class="buttons">
+<a
+href="#"
+class="btn open">
+Apri
+</a>
+
+<a
+href="#"
+class="btn download">
+Download
+</a>
+</div>
+
+</div>
+
+</div>
+
+<div class="card">
+
+<img src="https://picsum.photos/600/300?2">
+
+<div class="info">
+
+<h3>K.I.T.T.</h3>
+
+<p>
+Assistente locale intelligente.
+</p>
+
+<div class="buttons">
+
+<a
+href="#"
+class="btn open">
+Apri
+</a>
+
+<a
+href="#"
+class="btn download">
+Download
+</a>
+
+</div>
+
+</div>
+
+</div>
+
+<div class="card">
+
+<img src="https://picsum.photos/600/300?3">
+
+<div class="info">
+
+<h3>WiFi Analyzer</h3>
+
+<p>
+Analisi reti e canali WiFi.
+</p>
+
+<div class="buttons">
+
+<a
+href="#"
+class="btn open">
+Apri
+</a>
+
+<a
+href="#"
+class="btn download">
+Download
+</a>
+
+</div>
+
+</div>
+
+</div>
+
+<div class="card">
+
+<img src="https://picsum.photos/600/300?4">
+
+<div class="info">
+
+<h3>LTE 5G Tool</h3>
+
+<p>
+Monitoraggio BTS e bande radio.
+</p>
+
+<div class="buttons">
+
+<a
+href="#"
+class="btn open">
+Apri
+</a>
+
+<a
+href="#"
+class="btn download">
+Download
+</a>
+
+</div>
+
+</div>
+
+</div>
+
+</div>
+
+</section>
+
+<footer>
+
+© 2026 ZAZAV AI HUB
+
+</footer>
+
+<script>
+
+function filterApps(){
+
+let search=
+document
+.getElementById("search")
+.value
+.toLowerCase();
+
+let cards=
+document
+.querySelectorAll(".card");
+
+cards.forEach(card=>{
+
+let content=
+card.innerText
+.toLowerCase();
+
+if(content.includes(search))
+card.style.display="block";
+
+else
+card.style.display="none";
+
+});
+
+}
+
+</script>
+
+</body>
+
+</html>
