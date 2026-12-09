@@ -1,0 +1,1447 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>J.A.R.V.I.S. // MARK III - Holographic Interface</title>
+    
+    <!-- Google Fonts: Orbitron, Rajdhani, Share Tech Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Three.js per Planimetria 3D Olografica & Particelle -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <style>
+        :root {
+            --bg-deep: #010613;
+            --bg-radial: #041838;
+            --cyan-glow: #00f0ff;
+            --cyan-dim: rgba(0, 240, 255, 0.25);
+            --blue-panel: rgba(3, 22, 54, 0.65);
+            --gold-core: #ffbe0b;
+            --gold-glow: rgba(255, 190, 11, 0.85);
+            --alert-red: #ff2a55;
+            --alert-orange: #ff7b00;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: radial-gradient(circle at 50% 45%, var(--bg-radial) 0%, #020b1f 55%, var(--bg-deep) 100%);
+            color: #d8f8ff;
+            font-family: 'Rajdhani', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        .font-orbitron { font-family: 'Orbitron', sans-serif; }
+        .font-mono-tech { font-family: 'Share Tech Mono', monospace; }
+
+        /* Griglia Prospettica Olografica di Sfondo */
+        .holo-grid-bg {
+            position: fixed;
+            inset: 0;
+            background-image: 
+                linear-gradient(to right, rgba(0, 240, 255, 0.06) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(0, 240, 255, 0.06) 1px, transparent 1px);
+            background-size: 44px 44px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .holo-scanline {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(
+                to bottom,
+                rgba(255, 255, 255, 0) 0%,
+                rgba(0, 240, 255, 0.03) 50%,
+                rgba(255, 255, 255, 0) 100%
+            );
+            background-size: 100% 6px;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Pannelli Olografici con Effetto Vetro & Angoli Tagliati */
+        .holo-card {
+            background: linear-gradient(135deg, rgba(6, 35, 82, 0.72) 0%, rgba(2, 14, 38, 0.85) 100%);
+            border: 1px solid rgba(0, 240, 255, 0.35);
+            box-shadow: 0 0 18px rgba(0, 240, 255, 0.12), inset 0 0 14px rgba(0, 240, 255, 0.08);
+            backdrop-filter: blur(8px);
+            position: relative;
+            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .holo-card:hover {
+            border-color: rgba(0, 240, 255, 0.85);
+            box-shadow: 0 0 24px rgba(0, 240, 255, 0.3), inset 0 0 18px rgba(0, 240, 255, 0.16);
+        }
+
+        .holo-card-clickable {
+            cursor: pointer;
+        }
+        .holo-card-clickable:active {
+            transform: scale(0.98);
+        }
+
+        /* Decorazione Angoli HUD */
+        .hud-corner::before, .hud-corner::after {
+            content: '';
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            border-color: var(--cyan-glow);
+            border-style: solid;
+            pointer-events: none;
+        }
+        .hud-corner::before {
+            top: -1px; left: -1px;
+            border-width: 2px 0 0 2px;
+        }
+        .hud-corner::after {
+            bottom: -1px; right: -1px;
+            border-width: 0 2px 2px 0;
+        }
+
+        /* Testo Luminoso */
+        .text-glow-cyan {
+            text-shadow: 0 0 10px rgba(0, 240, 255, 0.75), 0 0 22px rgba(0, 240, 255, 0.35);
+        }
+        .text-glow-gold {
+            text-shadow: 0 0 12px rgba(255, 190, 11, 0.9), 0 0 26px rgba(255, 150, 0, 0.5);
+        }
+        .text-glow-red {
+            text-shadow: 0 0 10px rgba(255, 42, 85, 0.85);
+        }
+
+        /* Nucleo AI Centrale CSS + Canvas Overlay */
+        .ai-core-wrapper {
+            position: relative;
+            width: 112px;
+            height: 112px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.5s ease;
+        }
+        .ai-core-wrapper.expanded {
+            width: 230px;
+            height: 230px;
+        }
+
+        .core-ring {
+            position: absolute;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            transition: border-color 0.4s ease, box-shadow 0.4s ease;
+        }
+
+        .core-ring-1 {
+            inset: 0;
+            border-top-color: var(--cyan-glow);
+            border-bottom-color: var(--cyan-glow);
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.4);
+            animation: spinCW 8s linear infinite;
+        }
+        .core-ring-2 {
+            inset: 12%;
+            border-left-color: #38bdf8;
+            border-right-color: #38bdf8;
+            border-style: dashed;
+            animation: spinCCW 12s linear infinite;
+        }
+        .core-ring-3 {
+            inset: 24%;
+            border-top-color: var(--cyan-glow);
+            border-right-color: rgba(0, 240, 255, 0.4);
+            animation: spinCW 5s linear infinite;
+        }
+
+        .core-orb {
+            width: 38%;
+            height: 38%;
+            border-radius: 50%;
+            background: radial-gradient(circle, #ffffff 0%, #00f0ff 45%, #0055ff 85%, transparent 100%);
+            box-shadow: 0 0 25px #00f0ff, 0 0 50px rgba(0, 240, 255, 0.6);
+            animation: pulseCore 2.5s ease-in-out infinite;
+            transition: all 0.4s ease;
+        }
+
+        /* Stato JARVIS Speaking / Listening (Dorato/Ambra come nel video) */
+        .ai-core-wrapper.speaking .core-ring-1 {
+            border-top-color: var(--gold-core);
+            border-bottom-color: var(--gold-core);
+            box-shadow: 0 0 25px var(--gold-glow);
+            animation-duration: 2.5s;
+        }
+        .ai-core-wrapper.speaking .core-ring-2 {
+            border-left-color: #ff8800;
+            border-right-color: #ff8800;
+            animation-duration: 3.5s;
+        }
+        .ai-core-wrapper.speaking .core-ring-3 {
+            border-top-color: #fff099;
+            border-right-color: var(--gold-core);
+            animation-duration: 1.8s;
+        }
+        .ai-core-wrapper.speaking .core-orb {
+            background: radial-gradient(circle, #ffffff 0%, #ffe66d 35%, #ff9e00 75%, transparent 100%);
+            box-shadow: 0 0 35px #ffbe0b, 0 0 70px rgba(255, 140, 0, 0.85);
+            animation: pulseCoreFast 0.45s ease-in-out infinite alternate;
+        }
+
+        @keyframes spinCW { 100% { transform: rotate(360deg); } }
+        @keyframes spinCCW { 100% { transform: rotate(-360deg); } }
+        @keyframes pulseCore {
+            0%, 100% { transform: scale(0.95); opacity: 0.9; }
+            50% { transform: scale(1.08); opacity: 1; }
+        }
+        @keyframes pulseCoreFast {
+            0% { transform: scale(0.92); }
+            100% { transform: scale(1.22); }
+        }
+
+        /* Pulsanti Olografici */
+        .holo-btn {
+            background: linear-gradient(180deg, rgba(0, 140, 210, 0.35) 0%, rgba(2, 32, 74, 0.85) 100%);
+            border: 1px solid rgba(0, 240, 255, 0.55);
+            box-shadow: 0 0 12px rgba(0, 240, 255, 0.2), inset 0 0 8px rgba(0, 240, 255, 0.2);
+            color: #e0fbff;
+            font-family: 'Orbitron', sans-serif;
+            letter-spacing: 0.08em;
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+        .holo-btn:hover {
+            background: linear-gradient(180deg, rgba(0, 210, 255, 0.5) 0%, rgba(4, 52, 112, 0.9) 100%);
+            border-color: #ffffff;
+            box-shadow: 0 0 20px rgba(0, 240, 255, 0.65);
+        }
+        .holo-btn:active {
+            transform: scale(0.96);
+        }
+        .holo-btn.active-gold {
+            border-color: var(--gold-core);
+            background: linear-gradient(180deg, rgba(255, 190, 11, 0.4) 0%, rgba(90, 45, 0, 0.85) 100%);
+            box-shadow: 0 0 20px rgba(255, 190, 11, 0.6);
+            color: #fff6d6;
+        }
+        .holo-btn.active-cyan {
+            border-color: #00f0ff;
+            background: linear-gradient(180deg, rgba(0, 240, 255, 0.45) 0%, rgba(0, 75, 130, 0.9) 100%);
+            box-shadow: 0 0 18px rgba(0, 240, 255, 0.6);
+        }
+
+        /* Etichette 3D Flottanti sulle Stanze */
+        .room-tag {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            background: rgba(2, 20, 48, 0.88);
+            border: 1px solid rgba(0, 240, 255, 0.7);
+            box-shadow: 0 0 12px rgba(0, 240, 255, 0.35);
+            padding: 3px 8px;
+            border-radius: 4px;
+            pointer-events: auto;
+            cursor: pointer;
+            transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+            z-index: 15;
+            white-space: nowrap;
+        }
+        .room-tag:hover {
+            border-color: var(--gold-core);
+            box-shadow: 0 0 16px rgba(255, 190, 11, 0.6);
+            background: rgba(15, 35, 70, 0.96);
+            z-index: 20;
+        }
+        .room-tag.light-on {
+            border-left: 3px solid var(--gold-core);
+        }
+        .room-tag.light-off {
+            border-left: 3px solid #475569;
+        }
+
+        /* Finestre Multi-Window Trascinabili */
+        .draggable-window {
+            position: fixed;
+            background: linear-gradient(145deg, rgba(4, 26, 64, 0.92) 0%, rgba(1, 10, 28, 0.96) 100%);
+            border: 1px solid rgba(0, 240, 255, 0.65);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.75), 0 0 25px rgba(0, 240, 255, 0.25);
+            backdrop-filter: blur(12px);
+            border-radius: 8px;
+            overflow: hidden;
+            animation: windowOpen 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        @keyframes windowOpen {
+            from { opacity: 0; transform: scale(0.92) translateY(10px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        .window-header {
+            background: linear-gradient(90deg, rgba(0, 240, 255, 0.22) 0%, rgba(0, 80, 160, 0.15) 100%);
+            border-bottom: 1px solid rgba(0, 240, 255, 0.35);
+            cursor: grab;
+            touch-action: none;
+        }
+        .window-header:active {
+            cursor: grabbing;
+        }
+
+        /* Ticker Scorrevole Rosso/Scuro in Basso */
+        .ticker-wrap {
+            width: 100%;
+            overflow: hidden;
+            background: linear-gradient(90deg, rgba(110, 8, 28, 0.9) 0%, rgba(165, 14, 42, 0.92) 50%, rgba(110, 8, 28, 0.9) 100%);
+            border-top: 1px solid #ff4d6d;
+            box-shadow: 0 -2px 15px rgba(255, 42, 85, 0.4);
+        }
+        .ticker-move {
+            display: inline-block;
+            white-space: nowrap;
+            padding-left: 100%;
+            animation: tickerScroll 36s linear infinite;
+        }
+        @keyframes tickerScroll {
+            0% { transform: translate3d(0, 0, 0); }
+            100% { transform: translate3d(-100%, 0, 0); }
+        }
+
+        /* Scrollbar Custom */
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: rgba(0, 20, 45, 0.5); }
+        ::-webkit-scrollbar-thumb { background: rgba(0, 240, 255, 0.4); border-radius: 2px; }
+    </style>
+</head>
+<body class="flex flex-col justify-between h-screen w-screen overflow-hidden select-none">
+
+    <!-- Sfondo Griglia & Scanline -->
+    <div class="holo-grid-bg"></div>
+    <div class="holo-scanline"></div>
+
+    <!-- ==================== 1. HEADER SUPERIORE ==================== -->
+    <header class="relative z-20 flex items-center justify-between px-3 sm:px-6 pt-2.5 pb-1.5 border-b border-cyan-500/20 bg-slate-950/40 backdrop-blur-sm">
+        <!-- Sinistra: Stato Sistema & Audio -->
+        <div class="flex items-center gap-2 sm:gap-4">
+            <div class="flex items-center gap-2 px-2.5 py-1 rounded border border-cyan-400/30 bg-cyan-950/40">
+                <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
+                <span class="font-mono-tech text-[11px] sm:text-xs text-cyan-300 tracking-wider">ONLINE // CORE 99.8%</span>
+            </div>
+            <button id="btn-sound" onclick="toggleAudio()" class="px-2.5 py-1 rounded border border-cyan-400/30 bg-cyan-950/40 hover:border-cyan-300 text-cyan-300 font-mono-tech text-xs flex items-center gap-1.5 transition" title="Attiva/Disattiva Effetti Sonori">
+                <span id="sound-icon">🔊</span>
+                <span class="hidden sm:inline" id="sound-label">AUDIO ON</span>
+            </button>
+            <button onclick="closeAllWindows()" id="btn-close-all" class="hidden px-2.5 py-1 rounded border border-rose-500/50 bg-rose-950/50 hover:bg-rose-900/70 text-rose-300 font-mono-tech text-xs transition">
+                ✕ CHIUDI FINESTRE
+            </button>
+        </div>
+
+        <!-- Centro: Titolo Luminoso J.A.R.V.I.S. // MARK III -->
+        <div class="text-center">
+            <div class="font-mono-tech text-[9px] sm:text-[11px] tracking-[0.35em] text-cyan-400/80 uppercase">STARK-OS NEURAL INTERFACE</div>
+            <h1 class="font-orbitron font-black text-lg sm:text-2xl md:text-3xl tracking-[0.18em] text-white text-glow-cyan">
+                J.A.R.V.I.S. <span class="text-cyan-400 font-semibold">//</span> MARK III
+            </h1>
+        </div>
+
+        <!-- Destra: Orologio Digitale & Meteo -->
+        <div class="text-right flex items-center gap-3">
+            <div class="hidden md:block text-right border-r border-cyan-500/30 pr-3">
+                <div class="font-mono-tech text-xs text-amber-400 text-glow-gold">MILANO • 21.5°C</div>
+                <div class="font-mono-tech text-[10px] text-cyan-300/75">UMIDITÀ 48% • SERENO</div>
+            </div>
+            <div>
+                <div id="hud-clock" class="font-orbitron font-bold text-lg sm:text-2xl text-cyan-300 text-glow-cyan leading-none">12:15</div>
+                <div id="hud-date" class="font-mono-tech text-[10px] sm:text-xs text-cyan-400/80 uppercase mt-0.5">MER 25 NOV 2026</div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== MAIN WORKSPACE (3 COLONNE) ==================== -->
+    <main class="relative z-10 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3.5 px-3 sm:px-5 py-2 overflow-y-auto lg:overflow-hidden">
+
+        <!-- ==================== 2. COLONNA SINISTRA (METRICHE & SISTEMA) ==================== -->
+        <aside class="lg:col-span-3 flex flex-row lg:flex-col justify-between gap-2 sm:gap-2.5 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
+            
+            <!-- Card YOUTUBE -->
+            <div onclick="openWindow('youtube')" class="holo-card holo-card-clickable hud-corner rounded-md p-2.5 sm:p-3 min-w-[165px] lg:min-w-0 flex-1 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="font-orbitron text-[10px] sm:text-xs font-bold tracking-wider text-rose-400 flex items-center gap-1.5">
+                        <span class="inline-block w-2 h-2 bg-rose-500 rounded-xs"></span> YOUTUBE
+                    </span>
+                    <span class="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">+12.4% ▲</span>
+                </div>
+                <div class="my-1">
+                    <div class="font-orbitron font-bold text-xl sm:text-2xl md:text-3xl text-white text-glow-cyan">5.360</div>
+                    <div class="font-mono-tech text-[10px] text-cyan-300/70 uppercase">ISCRITTI ATTIVI • CLICCA DETTAGLI</div>
+                </div>
+                <!-- Mini Sparkline SVG -->
+                <svg class="w-full h-5 overflow-visible" viewBox="0 0 120 20">
+                    <polyline fill="none" stroke="#00f0ff" stroke-width="1.8" points="0,17 20,14 40,15 60,9 80,11 100,5 120,2" />
+                    <circle cx="120" cy="2" r="2.5" fill="#ffbe0b" />
+                </svg>
+            </div>
+
+            <!-- Card INSTAGRAM -->
+            <div onclick="openWindow('instagram')" class="holo-card holo-card-clickable hud-corner rounded-md p-2.5 sm:p-3 min-w-[165px] lg:min-w-0 flex-1 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="font-orbitron text-[10px] sm:text-xs font-bold tracking-wider text-fuchsia-400 flex items-center gap-1.5">
+                        <span class="inline-block w-2 h-2 bg-fuchsia-500 rounded-full"></span> INSTAGRAM
+                    </span>
+                    <span class="font-mono-tech text-[10px] text-cyan-300/80">ENG 6.8%</span>
+                </div>
+                <div class="my-1">
+                    <div class="font-orbitron font-bold text-xl sm:text-2xl md:text-3xl text-white text-glow-cyan">16.946</div>
+                    <div class="font-mono-tech text-[10px] text-cyan-300/70 uppercase">FOLLOWER NETWORK</div>
+                </div>
+                <div class="w-full bg-cyan-950/80 h-1.5 rounded-full overflow-hidden border border-cyan-500/30">
+                    <div class="bg-gradient-to-r from-cyan-400 to-fuchsia-400 h-full w-[78%]"></div>
+                </div>
+            </div>
+
+            <!-- Card TIKTOK -->
+            <div onclick="openWindow('tiktok')" class="holo-card holo-card-clickable hud-corner rounded-md p-2.5 sm:p-3 min-w-[165px] lg:min-w-0 flex-1 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="font-orbitron text-[10px] sm:text-xs font-bold tracking-wider text-cyan-300 flex items-center gap-1.5">
+                        <span class="inline-block w-2 h-2 bg-cyan-400 rotate-45"></span> TIKTOK
+                    </span>
+                    <span class="font-mono-tech text-[10px] text-amber-300">+410 / 7G</span>
+                </div>
+                <div class="my-1">
+                    <div class="font-orbitron font-bold text-xl sm:text-2xl md:text-3xl text-white text-glow-cyan">11.030</div>
+                    <div class="font-mono-tech text-[10px] text-cyan-300/70 uppercase">FOLLOWER • 142K VIEWS</div>
+                </div>
+                <div class="w-full bg-cyan-950/80 h-1.5 rounded-full overflow-hidden border border-cyan-500/30">
+                    <div class="bg-gradient-to-r from-cyan-400 to-amber-400 h-full w-[64%]"></div>
+                </div>
+            </div>
+
+            <!-- Card SISTEMA / CPU & BARRE ENERGETICHE -->
+            <div onclick="openWindow('system')" class="holo-card holo-card-clickable hud-corner rounded-md p-2.5 sm:p-3 min-w-[175px] lg:min-w-0 flex-1 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="font-orbitron text-[10px] sm:text-xs font-bold tracking-wider text-amber-400">SISTEMA // CPU</span>
+                    <span id="cpu-temp" class="font-mono-tech text-[10px] text-cyan-300">42°C NOMINALE</span>
+                </div>
+                <div class="flex items-baseline justify-between my-0.5">
+                    <div id="cpu-load-val" class="font-orbitron font-bold text-xl sm:text-2xl text-white text-glow-cyan">15%</div>
+                    <span class="font-mono-tech text-[10px] text-cyan-300/75">RAM 6.4 / 32 GB</span>
+                </div>
+                <!-- Barre Livelli Energetici (Rosso / Arancio / Ciano come nel video) -->
+                <div class="grid grid-cols-6 gap-1.5 items-end h-7 pt-1">
+                    <div class="bg-rose-500/90 shadow-[0_0_8px_#ff2a55] rounded-t-xs h-[88%] transition-all duration-500 energy-bar"></div>
+                    <div class="bg-amber-500/90 shadow-[0_0_8px_#ff7b00] rounded-t-xs h-[65%] transition-all duration-500 energy-bar"></div>
+                    <div class="bg-cyan-400/90 shadow-[0_0_8px_#00f0ff] rounded-t-xs h-[45%] transition-all duration-500 energy-bar"></div>
+                    <div class="bg-cyan-400/90 shadow-[0_0_8px_#00f0ff] rounded-t-xs h-[72%] transition-all duration-500 energy-bar"></div>
+                    <div class="bg-amber-400/90 shadow-[0_0_8px_#ffbe0b] rounded-t-xs h-[54%] transition-all duration-500 energy-bar"></div>
+                    <div class="bg-cyan-400/90 shadow-[0_0_8px_#00f0ff] rounded-t-xs h-[82%] transition-all duration-500 energy-bar"></div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ==================== 3. AREA CENTRALE (NUCLEO AI + CASA 3D OLOGRAFICA) ==================== -->
+        <section class="lg:col-span-6 flex flex-col justify-between relative min-h-[380px] sm:min-h-[430px] rounded-lg border border-cyan-500/25 bg-slate-950/25 overflow-hidden">
+            
+            <!-- Barra Superiore Vista 3D -->
+            <div class="relative z-20 flex flex-wrap items-center justify-between gap-1.5 px-3 pt-2.5">
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-mode-house" onclick="setCenterMode('house')" class="holo-btn active-cyan text-[10px] sm:text-xs px-2.5 py-1 rounded">
+                        CASA 3D
+                    </button>
+                    <button id="btn-explode" onclick="toggleExplodeFloors()" class="holo-btn text-[10px] sm:text-xs px-2.5 py-1 rounded">
+                        ESPLODI PIANI
+                    </button>
+                    <button id="btn-mode-core" onclick="setCenterMode('core')" class="holo-btn text-[10px] sm:text-xs px-2.5 py-1 rounded">
+                        NUCLEO AI
+                    </button>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button onclick="openWindow('analytics')" class="holo-btn text-[10px] sm:text-xs px-2.5 py-1 rounded">
+                        ANALYTICS
+                    </button>
+                    <button onclick="resetCamera3D()" class="holo-btn text-[10px] sm:text-xs px-2 py-1 rounded" title="Centra Modello 3D">
+                        ⟲
+                    </button>
+                </div>
+            </div>
+
+            <!-- Nucleo Energetico AI (Core) Posizionato in Alto al Centro o Espanso -->
+            <div id="core-container" class="relative z-20 flex flex-col items-center justify-center pt-1 transition-all duration-500 pointer-events-none">
+                <div id="ai-core" class="ai-core-wrapper">
+                    <div class="core-ring core-ring-1"></div>
+                    <div class="core-ring core-ring-2"></div>
+                    <div class="core-ring core-ring-3"></div>
+                    <div class="core-orb"></div>
+                </div>
+            </div>
+
+            <!-- Container Canvas Three.js (Planimetria 3D Casa Olografica) -->
+            <div id="canvas-3d-wrapper" class="absolute inset-0 z-10 cursor-grab active:cursor-grabbing">
+                <canvas id="holo-house-canvas" class="w-full h-full block"></canvas>
+                <!-- Overlay Etichette Stanze 3D -->
+                <div id="room-labels-layer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+            </div>
+
+            <!-- Sottotitoli / Output Vocale JARVIS + Controlli Inferiori -->
+            <div class="relative z-20 mt-auto px-3 pb-2.5 pt-2 bg-gradient-to-t from-slate-950/90 via-slate-950/60 to-transparent">
+                
+                <!-- Box Sottotitoli JARVIS -->
+                <div class="mx-auto max-w-xl text-center mb-2.5 px-3 py-1.5 rounded border border-cyan-500/30 bg-slate-950/75 backdrop-blur-md">
+                    <div class="font-orbitron text-[9px] tracking-[0.25em] text-amber-400 uppercase mb-0.5">J.A.R.V.I.S. VOICE SYNTHESIS</div>
+                    <p id="jarvis-subtitle" class="font-mono-tech text-xs sm:text-sm text-cyan-100 leading-snug min-h-[20px]">
+                        Sistema Mark III operativo. Trascina la planimetria 3D o seleziona un comando, Andrea.
+                    </p>
+                </div>
+
+                <!-- Barra Comandi Rapidi Simulati + 3 Pulsanti Principali -->
+                <div class="flex flex-col items-center gap-2">
+                    <!-- Quick Voice Command Pills -->
+                    <div class="flex flex-wrap justify-center gap-1.5">
+                        <button onclick="triggerJarvisCommand('protocollo')" class="text-[10px] font-mono-tech px-2 py-0.5 rounded-full border border-amber-400/40 bg-amber-950/30 text-amber-200 hover:border-amber-300 transition">
+                            "Attiva protocollo casa"
+                        </button>
+                        <button onclick="triggerJarvisCommand('statistiche')" class="text-[10px] font-mono-tech px-2 py-0.5 rounded-full border border-cyan-400/40 bg-cyan-950/40 text-cyan-200 hover:border-cyan-300 transition">
+                            "Mostra statistiche"
+                        </button>
+                        <button onclick="triggerJarvisCommand('esplodi')" class="text-[10px] font-mono-tech px-2 py-0.5 rounded-full border border-cyan-400/40 bg-cyan-950/40 text-cyan-200 hover:border-cyan-300 transition">
+                            "Esplodi planimetria"
+                        </button>
+                        <button onclick="triggerJarvisCommand('stato')" class="text-[10px] font-mono-tech px-2 py-0.5 rounded-full border border-cyan-400/40 bg-cyan-950/40 text-cyan-200 hover:border-cyan-300 transition">
+                            "Stato sistema"
+                        </button>
+                    </div>
+
+                    <!-- 3 Pulsanti Olografici Principali (come nel video: ASCOLTA / ATTIVA / DASHBOARD) -->
+                    <div class="flex items-center justify-center gap-2.5 sm:gap-4 w-full">
+                        <button id="btn-ascolta" onclick="toggleListenMode()" class="holo-btn px-4 sm:px-6 py-2 rounded text-xs sm:text-sm font-bold">
+                            ASCOLTA
+                        </button>
+                        <button id="btn-attiva" onclick="triggerJarvisCommand('protocollo')" class="holo-btn active-gold px-4 sm:px-6 py-2 rounded text-xs sm:text-sm font-bold">
+                            ATTIVA
+                        </button>
+                        <button id="btn-dashboard" onclick="openMultiWindowDashboard()" class="holo-btn px-4 sm:px-6 py-2 rounded text-xs sm:text-sm font-bold">
+                            DASHBOARD
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 4. COLONNA DESTRA (DOMOTICA, CLIMA & NOTIFICHE) ==================== -->
+        <aside class="lg:col-span-3 flex flex-col justify-between gap-2.5">
+            
+            <!-- Clima Interno / Esterno -->
+            <div onclick="openWindow('climate')" class="holo-card holo-card-clickable hud-corner rounded-md p-3">
+                <div class="flex items-center justify-between border-b border-cyan-500/20 pb-1.5 mb-2">
+                    <span class="font-orbitron text-xs font-bold tracking-wider text-cyan-300">TELEMETRIA CLIMA</span>
+                    <span class="font-mono-tech text-[10px] text-emerald-400">● SENSORI OK</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="bg-cyan-950/40 border border-cyan-500/25 rounded p-2">
+                        <div class="font-mono-tech text-[10px] text-cyan-300/70">MEDIA INTERNA</div>
+                        <div id="avg-indoor-temp" class="font-orbitron font-bold text-lg sm:text-xl text-white text-glow-cyan">22.1°C</div>
+                    </div>
+                    <div class="bg-cyan-950/40 border border-cyan-500/25 rounded p-2">
+                        <div class="font-mono-tech text-[10px] text-cyan-300/70">ESTERNO / UMID.</div>
+                        <div class="font-orbitron font-bold text-lg sm:text-xl text-amber-400">21.5° <span class="text-xs text-cyan-200">48%</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controllo Dispositivi & Luci -->
+            <div class="holo-card hud-corner rounded-md p-3">
+                <div class="flex items-center justify-between border-b border-cyan-500/20 pb-1.5 mb-2">
+                    <span class="font-orbitron text-xs font-bold tracking-wider text-cyan-300">CONTROLLO DOMOTICA</span>
+                    <span id="active-devices-count" class="font-mono-tech text-[10px] text-amber-400">3 ATTIVI</span>
+                </div>
+                <div class="space-y-1.5" id="device-switches-list">
+                    <!-- Popolato dinamicamente via JS -->
+                </div>
+            </div>
+
+            <!-- Log Attività / Terminale -->
+            <div onclick="openWindow('terminal')" class="holo-card holo-card-clickable hud-corner rounded-md p-3 flex-1 flex flex-col min-h-[120px] max-h-[190px] lg:max-h-none">
+                <div class="flex items-center justify-between border-b border-cyan-500/20 pb-1 mb-1.5">
+                    <span class="font-orbitron text-xs font-bold tracking-wider text-cyan-300">TERMINALE EVENTI</span>
+                    <span class="font-mono-tech text-[10px] text-cyan-400 underline">ESPANDI ↗</span>
+                </div>
+                <div id="terminal-feed" class="font-mono-tech text-[11px] space-y-1 overflow-y-auto flex-1 pr-1 text-cyan-200/90">
+                    <!-- Log in tempo reale -->
+                </div>
+            </div>
+
+        </aside>
+    </main>
+
+    <!-- ==================== 5. LAYER FINESTRE MODALI OLOGRAFICHE TRASCINABILI ==================== -->
+    <div id="windows-layer" class="fixed inset-0 pointer-events-none z-40"></div>
+
+    <!-- ==================== 6. FOOTER TICKER SCORREVOLE ==================== -->
+    <footer class="relative z-30 ticker-wrap py-1">
+        <div class="ticker-move font-mono-tech text-xs tracking-wider text-white font-semibold">
+            SISTEMA J.A.R.V.I.S. MARK III OPERATIVO • SENSORI AMBIENTALI ATTIVI SU 2 LIVELLI • CONNESSIONE NEURALE STABILE (LATENZA 4ms) • SICUREZZA PERIMETRALE INSERITA • ANALISI CANALE YOUTUBE: +12.4% CRESCITA SETTIMANALE • CLIMATIZZAZIONE ZONA GIORNO OTTIMIZZATA A 22.1°C • NESSUNA ANOMALIA RILEVATA NEI SERVER DOMESTICI •
+        </div>
+    </footer>
+
+    <script>
+        /* ==========================================================================
+           1. SINTETIZZATORE AUDIO SCI-FI (WEB AUDIO API - ZERO URL ESTERNI)
+           ========================================================================== */
+        let audioEnabled = true;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playTone(type = 'click') {
+            if (!audioEnabled) return;
+            try {
+                initAudio();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                const now = audioCtx.currentTime;
+
+                if (type === 'click') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(920, now);
+                    osc.frequency.exponentialRampToValueAtTime(1450, now + 0.06);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+                    osc.start(now);
+                    osc.stop(now + 0.07);
+                } else if (type === 'open') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(340, now);
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.16);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                    osc.start(now);
+                    osc.stop(now + 0.18);
+                } else if (type === 'jarvis') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.setValueAtTime(660, now + 0.08);
+                    osc.frequency.exponentialRampToValueAtTime(1040, now + 0.22);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                } else if (type === 'close') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(680, now);
+                    osc.frequency.exponentialRampToValueAtTime(240, now + 0.12);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                    osc.start(now);
+                    osc.stop(now + 0.13);
+                }
+            } catch (e) { /* Audio bloccato prima dell'interazione */ }
+        }
+
+        function toggleAudio() {
+            audioEnabled = !audioEnabled;
+            document.getElementById('sound-icon').textContent = audioEnabled ? '🔊' : '🔇';
+            document.getElementById('sound-label').textContent = audioEnabled ? 'AUDIO ON' : 'MUTO';
+            if (audioEnabled) playTone('click');
+        }
+
+        /* ==========================================================================
+           2. STATO APPLICAZIONE, STANZE 3D & DISPOSITIVI DOMOTICI
+           ========================================================================== */
+        const roomsData = [
+            { id: 'soggiorno', name: 'SOGGIORNO', floor: 0, temp: 22.8, light: true,  pos: [-1.4, 0.35,  1.1], size: [2.6, 0.9, 2.2] },
+            { id: 'cucina',    name: 'CUCINA',    floor: 0, temp: 23.4, light: true,  pos: [ 1.5, 0.35,  1.1], size: [2.4, 0.9, 2.2] },
+            { id: 'studio',    name: 'STUDIO AI', floor: 0, temp: 21.5, light: true,  pos: [ 0.0, 0.35, -1.3], size: [5.4, 0.9, 1.9] },
+            { id: 'camera',    name: 'CAMERA',    floor: 1, temp: 20.9, light: false, pos: [-1.3, 1.35,  0.0], size: [2.8, 0.85, 4.2] },
+            { id: 'bagno',     name: 'SUITE / BAGNO', floor: 1, temp: 22.1, light: false, pos: [ 1.5, 1.35,  0.0], size: [2.2, 0.85, 4.2] }
+        ];
+
+        const devicesData = [
+            { id: 'dev-luci',   name: 'Luci Soggiorno & Cucina', status: true,  zone: 'PIANO 0' },
+            { id: 'dev-clima',  name: 'Clima Zona Giorno (22°)', status: true,  zone: 'AUTO' },
+            { id: 'dev-sec',    name: 'Sicurezza Perimetrale',   status: true,  zone: 'ARMATO' },
+            { id: 'dev-server', name: 'Server Room & GPU Rack',  status: false, zone: 'STANDBY' }
+        ];
+
+        let isExploded = false;
+        let centerMode = 'house'; // 'house' | 'core'
+        let typingInterval = null;
+
+        /* ==========================================================================
+           3. OROLOGIO IN TEMPO REALE & TELEMETRIA DINAMICA
+           ========================================================================== */
+        function updateClock() {
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            document.getElementById('hud-clock').textContent = `${hh}:${mm}`;
+
+            const giorni = ['DOM', 'LUN', 'MAR', 'MER', 'GIO', 'VEN', 'SAB'];
+            const mesi = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
+            document.getElementById('hud-date').textContent = `${giorni[now.getDay()]} ${now.getDate()} ${mesi[now.getMonth()]} ${now.getFullYear()}`;
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        // Simulazione fluttuazione carico CPU & barre energetiche
+        setInterval(() => {
+            const load = Math.floor(12 + Math.random() * 9);
+            document.getElementById('cpu-load-val').textContent = `${load}%`;
+            document.querySelectorAll('.energy-bar').forEach(bar => {
+                const h = Math.floor(35 + Math.random() * 62);
+                bar.style.height = `${h}%`;
+            });
+        }, 2800);
+
+        /* ==========================================================================
+           4. LOG TERMINALE & SINTESI VOCALE JARVIS (EFFETTO MACCHINA DA SCRIVERE)
+           ========================================================================== */
+        function addLog(msg, level = 'INFO') {
+            const feed = document.getElementById('terminal-feed');
+            const now = new Date();
+            const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+            const color = level === 'WARN' ? 'text-amber-400' : (level === 'ALERT' ? 'text-rose-400' : 'text-cyan-300');
+            
+            const row = document.createElement('div');
+            row.innerHTML = `<span class="text-cyan-500/80">[${time}]</span> <span class="${color}">${msg}</span>`;
+            feed.prepend(row);
+            if (feed.children.length > 25) feed.removeChild(feed.lastChild);
+
+            // Aggiorna anche eventuale finestra terminale aperta
+            const modalFeed = document.getElementById('modal-terminal-feed');
+            if (modalFeed) {
+                const clone = row.cloneNode(true);
+                modalFeed.prepend(clone);
+            }
+        }
+
+        function jarvisSpeak(text, durationMs = 4200) {
+            playTone('jarvis');
+            const subEl = document.getElementById('jarvis-subtitle');
+            const coreEl = document.getElementById('ai-core');
+            
+            coreEl.classList.add('speaking');
+            if (typingInterval) clearInterval(typingInterval);
+            
+            subEl.textContent = '';
+            let i = 0;
+            typingInterval = setInterval(() => {
+                if (i < text.length) {
+                    subEl.textContent += text.charAt(i);
+                    i++;
+                } else {
+                    clearInterval(typingInterval);
+                }
+            }, 22);
+
+            addLog(`JARVIS: "${text}"`, 'WARN');
+
+            setTimeout(() => {
+                coreEl.classList.remove('speaking');
+            }, durationMs);
+        }
+
+        /* ==========================================================================
+           5. CONTROLLI DOMOTICA & INTERAZIONE STANZE
+           ========================================================================== */
+        function renderDeviceSwitches() {
+            const list = document.getElementById('device-switches-list');
+            list.innerHTML = '';
+            let activeCount = 0;
+
+            devicesData.forEach(dev => {
+                if (dev.status) activeCount++;
+                const item = document.createElement('div');
+                item.onclick = () => toggleDevice(dev.id);
+                item.className = `flex items-center justify-between px-2.5 py-1.5 rounded border cursor-pointer transition ${
+                    dev.status 
+                    ? 'border-cyan-400/50 bg-cyan-900/35 text-white' 
+                    : 'border-slate-700/60 bg-slate-900/40 text-slate-400'
+                }`;
+                item.innerHTML = `
+                    <div>
+                        <div class="text-xs font-semibold leading-tight">${dev.name}</div>
+                        <div class="font-mono-tech text-[9px] ${dev.status ? 'text-amber-400' : 'text-slate-500'}">${dev.zone}</div>
+                    </div>
+                    <div class="w-9 h-4.5 rounded-full p-0.5 transition ${dev.status ? 'bg-cyan-400/80' : 'bg-slate-700'} flex items-center">
+                        <div class="w-3.5 h-3.5 rounded-full bg-white shadow transform transition ${dev.status ? 'translate-x-4' : 'translate-x-0'}"></div>
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+
+            document.getElementById('active-devices-count').textContent = `${activeCount} ATTIVI`;
+        }
+
+        function toggleDevice(id) {
+            playTone('click');
+            const dev = devicesData.find(d => d.id === id);
+            if (!dev) return;
+            dev.status = !dev.status;
+
+            // Sincronizza luci 3D se riguarda le luci
+            if (id === 'dev-luci') {
+                roomsData.forEach(r => { if (r.floor === 0) r.light = dev.status; });
+                updateRoomVisuals3D();
+            }
+            renderDeviceSwitches();
+            addLog(`${dev.name}: ${dev.status ? 'ATTIVATO' : 'DISATTIVATO'}`, dev.status ? 'INFO' : 'WARN');
+        }
+
+        function toggleRoomLight(roomId) {
+            playTone('click');
+            const room = roomsData.find(r => r.id === roomId);
+            if (!room) return;
+            room.light = !room.light;
+            updateRoomVisuals3D();
+            jarvisSpeak(`Illuminazione ${room.name} ${room.light ? 'accesa' : 'spenta'}. Temperatura rilevata ${room.temp}°C.`, 3000);
+        }
+
+        function adjustRoomTemp(roomId, delta) {
+            playTone('click');
+            const room = roomsData.find(r => r.id === roomId);
+            if (!room) return;
+            room.temp = Math.round((room.temp + delta) * 10) / 10;
+            
+            const avg = (roomsData.reduce((acc, r) => acc + r.temp, 0) / roomsData.length).toFixed(1);
+            document.getElementById('avg-indoor-temp').textContent = `${avg}°C`;
+            addLog(`Termostato ${room.name} impostato a ${room.temp}°C`);
+            
+            // Aggiorna finestra clima se aperta
+            const tempDisplay = document.getElementById(`win-temp-${room.id}`);
+            if (tempDisplay) tempDisplay.textContent = `${room.temp.toFixed(1)}°C`;
+        }
+
+        /* ==========================================================================
+           6. MOTORE 3D THREE.JS (PLANIMETRIA CASA WIREFRAME OLOGRAFICA)
+           ========================================================================== */
+        let scene, camera, renderer, houseGroup, floor0Group, floor1Group, particleSystem;
+        const roomMeshes = {};
+        const roomLabelElements = {};
+
+        // Variabili interazione orbitale fluida mouse/touch
+        let isDragging3D = false;
+        let prevPointer = { x: 0, y: 0 };
+        let targetRotY = -0.58;
+        let targetRotX = 0.48;
+        let currentRotY = -0.58;
+        let currentRotX = 0.48;
+        let targetZoom = 8.4;
+        let currentZoom = 8.4;
+
+        function initThreeJS() {
+            const container = document.getElementById('canvas-3d-wrapper');
+            const canvas = document.getElementById('holo-house-canvas');
+            const width = container.clientWidth || 600;
+            const height = container.clientHeight || 400;
+
+            scene = new THREE.Scene();
+
+            camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
+            camera.position.set(0, 0, currentZoom);
+
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+            renderer.setSize(width, height);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+            houseGroup = new THREE.Group();
+            houseGroup.position.y = -0.35;
+            scene.add(houseGroup);
+
+            // Griglia olografica di base sotto la casa
+            const gridHelper = new THREE.GridHelper(9, 18, 0x00f0ff, 0x005588);
+            gridHelper.position.y = -0.15;
+            gridHelper.material.transparent = true;
+            gridHelper.material.opacity = 0.28;
+            houseGroup.add(gridHelper);
+
+            // Cerchio radar olografico esterno alla casa
+            const ringGeo = new THREE.RingGeometry(4.1, 4.16, 64);
+            const ringMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, side: THREE.DoubleSide, transparent: true, opacity: 0.45 });
+            const radarRing = new THREE.Mesh(ringGeo, ringMat);
+            radarRing.rotation.x = -Math.PI / 2;
+            radarRing.position.y = -0.14;
+            houseGroup.add(radarRing);
+
+            floor0Group = new THREE.Group();
+            floor1Group = new THREE.Group();
+            houseGroup.add(floor0Group);
+            houseGroup.add(floor1Group);
+
+            // Costruzione Stanze Wireframe + Riempimento Semitrasparente
+            const labelsLayer = document.getElementById('room-labels-layer');
+
+            roomsData.forEach(room => {
+                const [w, h, d] = room.size;
+                const geo = new THREE.BoxGeometry(w, h, d);
+                
+                // Materiale vetro olografico
+                const fillMat = new THREE.MeshBasicMaterial({
+                    color: room.light ? 0x00b4ff : 0x003366,
+                    transparent: true,
+                    opacity: room.light ? 0.22 : 0.08,
+                    depthWrite: false
+                });
+                const mesh = new THREE.Mesh(geo, fillMat);
+                mesh.position.set(room.pos[0], room.pos[1], room.pos[2]);
+
+                // Bordi luminosi Wireframe
+                const edges = new THREE.EdgesGeometry(geo);
+                const lineMat = new THREE.LineBasicMaterial({
+                    color: room.light ? 0x00f0ff : 0x1d6fa5,
+                    transparent: true,
+                    opacity: 0.9
+                });
+                const wireframe = new THREE.LineSegments(edges, lineMat);
+                mesh.add(wireframe);
+
+                // Punto luce centrale nella stanza
+                const dotGeo = new THREE.SphereGeometry(0.08, 12, 12);
+                const dotMat = new THREE.MeshBasicMaterial({ color: room.light ? 0xffbe0b : 0x00f0ff });
+                const dot = new THREE.Mesh(dotGeo, dotMat);
+                dot.position.set(0, -h * 0.2, 0);
+                mesh.add(dot);
+
+                roomMeshes[room.id] = { mesh, fillMat, lineMat, dotMat };
+
+                if (room.floor === 0) floor0Group.add(mesh);
+                else floor1Group.add(mesh);
+
+                // Crea Etichetta HTML Flottante
+                const tag = document.createElement('div');
+                tag.className = `room-tag ${room.light ? 'light-on' : 'light-off'}`;
+                tag.onclick = (e) => {
+                    e.stopPropagation();
+                    toggleRoomLight(room.id);
+                };
+                tag.innerHTML = `
+                    <div class="font-orbitron text-[9px] font-bold text-cyan-200 tracking-wider">${room.name}</div>
+                    <div class="font-mono-tech text-[10px] text-amber-300 leading-none">${room.temp.toFixed(1)}° <span class="text-cyan-400">• ${room.light ? 'ON' : 'OFF'}</span></div>
+                `;
+                labelsLayer.appendChild(tag);
+                roomLabelElements[room.id] = { el: tag, mesh };
+            });
+
+            // Particelle Olografiche Flottanti nello Spazio
+            const pCount = 140;
+            const pGeo = new THREE.BufferGeometry();
+            const pPos = new Float32Array(pCount * 3);
+            for (let i = 0; i < pCount * 3; i += 3) {
+                pPos[i] = (Math.random() - 0.5) * 14;
+                pPos[i + 1] = (Math.random() - 0.5) * 8;
+                pPos[i + 2] = (Math.random() - 0.5) * 14;
+            }
+            pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+            const pMat = new THREE.PointsMaterial({ color: 0x00f0ff, size: 0.055, transparent: true, opacity: 0.65 });
+            particleSystem = new THREE.Points(pGeo, pMat);
+            scene.add(particleSystem);
+
+            // Eventi Mouse & Touch per Ruotare/Zoomare
+            container.addEventListener('pointerdown', (e) => {
+                isDragging3D = true;
+                prevPointer = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                if (!isDragging3D) return;
+                const dx = e.clientX - prevPointer.x;
+                const dy = e.clientY - prevPointer.y;
+                targetRotY += dx * 0.008;
+                targetRotX = Math.max(0.12, Math.min(1.35, targetRotX + dy * 0.006));
+                prevPointer = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('pointerup', () => {
+                isDragging3D = false;
+            });
+
+            container.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                targetZoom = Math.max(4.8, Math.min(13.5, targetZoom + e.deltaY * 0.005));
+            }, { passive: false });
+
+            window.addEventListener('resize', onResize3D);
+        }
+
+        function updateRoomVisuals3D() {
+            roomsData.forEach(room => {
+                const obj = roomMeshes[room.id];
+                const tagObj = roomLabelElements[room.id];
+                if (!obj || !tagObj) return;
+
+                obj.fillMat.color.setHex(room.light ? 0x00b4ff : 0x00264d);
+                obj.fillMat.opacity = room.light ? 0.24 : 0.08;
+                obj.lineMat.color.setHex(room.light ? 0x00f0ff : 0x1e5c8a);
+                obj.dotMat.color.setHex(room.light ? 0xffbe0b : 0x00f0ff);
+
+                tagObj.el.className = `room-tag ${room.light ? 'light-on' : 'light-off'}`;
+                tagObj.el.innerHTML = `
+                    <div class="font-orbitron text-[9px] font-bold text-cyan-200 tracking-wider">${room.name}</div>
+                    <div class="font-mono-tech text-[10px] text-amber-300 leading-none">${room.temp.toFixed(1)}° <span class="text-cyan-400">• ${room.light ? 'ON' : 'OFF'}</span></div>
+                `;
+            });
+        }
+
+        function updateRoomLabelsProjection() {
+            const container = document.getElementById('canvas-3d-wrapper');
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            const tempVec = new THREE.Vector3();
+
+            roomsData.forEach(room => {
+                const item = roomLabelElements[room.id];
+                if (!item) return;
+
+                if (centerMode === 'core') {
+                    item.el.style.display = 'none';
+                    return;
+                }
+                item.el.style.display = 'block';
+
+                item.mesh.getWorldPosition(tempVec);
+                tempVec.y += 0.28;
+                tempVec.project(camera);
+
+                const x = (tempVec.x * 0.5 + 0.5) * w;
+                const y = (-(tempVec.y * 0.5) + 0.5) * h;
+
+                item.el.style.left = `${x}px`;
+                item.el.style.top = `${y}px`;
+            });
+        }
+
+        function onResize3D() {
+            const container = document.getElementById('canvas-3d-wrapper');
+            if (!container || !renderer || !camera) return;
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+        }
+
+        function animate3D() {
+            requestAnimationFrame(animate3D);
+
+            // Rotazione automatica lenta se l'utente non trascina
+            if (!isDragging3D) {
+                targetRotY += 0.0022;
+            }
+
+            currentRotY += (targetRotY - currentRotY) * 0.08;
+            currentRotX += (targetRotX - currentRotX) * 0.08;
+            currentZoom += (targetZoom - currentZoom) * 0.08;
+
+            houseGroup.rotation.y = currentRotY;
+            houseGroup.rotation.x = currentRotX;
+            camera.position.z = currentZoom;
+
+            // Animazione fluida Esplosione Piani (Piano 1 si solleva)
+            const targetFloor1Y = isExploded ? 1.45 : 0.0;
+            floor1Group.position.y += (targetFloor1Y - floor1Group.position.y) * 0.1;
+
+            if (particleSystem) {
+                particleSystem.rotation.y -= 0.001;
+            }
+
+            updateRoomLabelsProjection();
+            renderer.render(scene, camera);
+        }
+
+        /* ==========================================================================
+           7. MODALITÀ VISTA CENTRALE & COMANDI VOCALI SIMULATI
+           ========================================================================== */
+        function setCenterMode(mode) {
+            playTone('click');
+            centerMode = mode;
+            const coreEl = document.getElementById('ai-core');
+            const houseCanvas = document.getElementById('canvas-3d-wrapper');
+            const btnHouse = document.getElementById('btn-mode-house');
+            const btnCore = document.getElementById('btn-mode-core');
+
+            if (mode === 'core') {
+                coreEl.classList.add('expanded');
+                houseCanvas.style.opacity = '0.18';
+                btnCore.classList.add('active-cyan');
+                btnHouse.classList.remove('active-cyan');
+                jarvisSpeak('Visualizzazione Nucleo Neurale Mark III in primo piano.', 3000);
+            } else {
+                coreEl.classList.remove('expanded');
+                houseCanvas.style.opacity = '1';
+                btnHouse.classList.add('active-cyan');
+                btnCore.classList.remove('active-cyan');
+            }
+        }
+
+        function toggleExplodeFloors(forceState = null) {
+            playTone('open');
+            isExploded = forceState !== null ? forceState : !isExploded;
+            const btn = document.getElementById('btn-explode');
+            if (isExploded) {
+                btn.classList.add('active-gold');
+                setCenterMode('house');
+                jarvisSpeak('Separazione livelli architettonici completata. Piano notte isolato.', 3500);
+            } else {
+                btn.classList.remove('active-gold');
+                jarvisSpeak('Planimetria 3D ricomposta in assetto standard.', 3000);
+            }
+        }
+
+        function resetCamera3D() {
+            playTone('click');
+            targetRotY = -0.58;
+            targetRotX = 0.48;
+            targetZoom = 8.4;
+        }
+
+        function toggleListenMode() {
+            const btn = document.getElementById('btn-ascolta');
+            btn.classList.toggle('active-gold');
+            jarvisSpeak('Sono qui, Andrea. Dimmi pure quali parametri desideri controllare.', 4500);
+        }
+
+        function triggerJarvisCommand(cmd) {
+            if (cmd === 'protocollo') {
+                roomsData.forEach(r => r.light = true);
+                devicesData.forEach(d => d.status = true);
+                renderDeviceSwitches();
+                updateRoomVisuals3D();
+                jarvisSpeak('Protocollo Casa attivato: illuminazione al 100%, clima ottimizzato e sicurezza perimetrale inserita.', 4800);
+            } else if (cmd === 'statistiche') {
+                openWindow('youtube');
+                openWindow('analytics');
+                jarvisSpeak('I tuoi video stanno andando molto bene: YouTube segna 5.360 iscritti con un trend del +12.4%.', 4800);
+            } else if (cmd === 'esplodi') {
+                toggleExplodeFloors(true);
+            } else if (cmd === 'stato') {
+                openWindow('system');
+                jarvisSpeak('Tutti i sistemi Mark III sono nominali. Carico CPU al 15%, temperatura core 42 gradi.', 4200);
+            }
+        }
+
+        /* ==========================================================================
+           8. SISTEMA FINESTRE MODALI OLOGRAFICHE TRASCINABILI (MULTI-WINDOW HUD)
+           ========================================================================== */
+        let topZIndex = 100;
+        const openWindowsMap = {};
+
+        function updateCloseAllBtn() {
+            const count = Object.keys(openWindowsMap).length;
+            const btn = document.getElementById('btn-close-all');
+            if (count > 0) btn.classList.remove('hidden');
+            else btn.classList.add('hidden');
+        }
+
+        function closeAllWindows() {
+            playTone('close');
+            Object.keys(openWindowsMap).forEach(id => {
+                openWindowsMap[id].remove();
+                delete openWindowsMap[id];
+            });
+            updateCloseAllBtn();
+        }
+
+        function openMultiWindowDashboard() {
+            playTone('open');
+            jarvisSpeak('Apertura workspace multi-finestra. Puoi trascinare e disporre liberamente i pannelli.', 4000);
+            openWindow('youtube', { x: 40, y: 75 });
+            setTimeout(() => openWindow('climate', { x: Math.min(window.innerWidth - 360, 440), y: 110 }), 100);
+            setTimeout(() => openWindow('terminal', { x: Math.min(window.innerWidth - 360, 240), y: 270 }), 200);
+        }
+
+        function openWindow(type, customPos = null) {
+            playTone('open');
+            const layer = document.getElementById('windows-layer');
+
+            // Se già aperta, portala in primo piano
+            if (openWindowsMap[type]) {
+                topZIndex++;
+                openWindowsMap[type].style.zIndex = topZIndex;
+                return;
+            }
+
+            const configs = {
+                youtube: {
+                    title: 'YOUTUBE // ANALISI CANALE & VIDEO',
+                    width: 'w-[330px] sm:w-[390px]',
+                    content: `
+                        <div class="space-y-3">
+                            <div class="flex justify-between items-center bg-cyan-950/50 p-2.5 rounded border border-cyan-500/30">
+                                <div>
+                                    <div class="font-mono-tech text-[10px] text-cyan-300">ISCRITTI TOTALI</div>
+                                    <div class="font-orbitron font-bold text-2xl text-white text-glow-cyan">5.360</div>
+                                </div>
+                                <div class="text-right">
+                                    <div class="font-mono-tech text-[10px] text-emerald-300">+620 ULTIMI 28G</div>
+                                    <div class="font-orbitron font-bold text-lg text-amber-400">48.9K VIEWS</div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="font-mono-tech text-[10px] text-cyan-300/80 mb-1">CRESCITA VISUALIZZAZIONI (ULTIMI 7 GIORNI)</div>
+                                <svg class="w-full h-20 bg-slate-950/60 rounded border border-cyan-500/20 p-1" viewBox="0 0 240 60">
+                                    <defs>
+                                        <linearGradient id="ytGrad" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="0%" stop-color="#00f0ff" stop-opacity="0.45"/>
+                                            <stop offset="100%" stop-color="#00f0ff" stop-opacity="0"/>
+                                        </linearGradient>
+                                    </defs>
+                                    <polygon fill="url(#ytGrad)" points="0,60 0,48 40,42 80,45 120,28 160,31 200,14 240,8 240,60" />
+                                    <polyline fill="none" stroke="#00f0ff" stroke-width="2.2" points="0,48 40,42 80,45 120,28 160,31 200,14 240,8" />
+                                    <circle cx="240" cy="8" r="3.5" fill="#ffbe0b" />
+                                </svg>
+                            </div>
+                            <div class="space-y-1.5">
+                                <div class="font-mono-tech text-[10px] text-amber-400">ULTIMI VIDEO PUBBLICATI</div>
+                                <div class="p-2 rounded bg-cyan-900/25 border border-cyan-500/25 flex justify-between items-center">
+                                    <span class="text-xs font-semibold truncate pr-2">Costruisco J.A.R.V.I.S. Mark III a casa!</span>
+                                    <span class="font-mono-tech text-[10px] text-emerald-300 shrink-0">14.2K views</span>
+                                </div>
+                                <div class="p-2 rounded bg-cyan-900/25 border border-cyan-500/25 flex justify-between items-center">
+                                    <span class="text-xs font-semibold truncate pr-2">Domotica AI & Ologrammi Touch 3D</span>
+                                    <span class="font-mono-tech text-[10px] text-cyan-300 shrink-0">9.8K views</span>
+                                </div>
+                            </div>
+                        </div>
+                    `
+                },
+                instagram: {
+                    title: 'INSTAGRAM // NETWORK TELEMETRY',
+                    width: 'w-[320px] sm:w-[360px]',
+                    content: `
+                        <div class="space-y-3">
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="p-2.5 rounded bg-fuchsia-950/30 border border-fuchsia-500/35">
+                                    <div class="font-mono-tech text-[10px] text-fuchsia-300">FOLLOWER</div>
+                                    <div class="font-orbitron font-bold text-xl text-white">16.946</div>
+                                </div>
+                                <div class="p-2.5 rounded bg-cyan-950/40 border border-cyan-500/35">
+                                    <div class="font-mono-tech text-[10px] text-cyan-300">COPERTURA REEL</div>
+                                    <div class="font-orbitron font-bold text-xl text-amber-400">84.2K</div>
+                                </div>
+                            </div>
+                            <div class="font-mono-tech text-xs text-cyan-200/90 bg-slate-950/60 p-2.5 rounded border border-cyan-500/20">
+                                • Interazioni medie post: <span class="text-amber-400">1.150 like</span><br>
+                                • Orario picco audience: <span class="text-cyan-300">19:30 - 21:00</span><br>
+                                • Crescita settimanale: <span class="text-emerald-400">+328 nuovi follower</span>
+                            </div>
+                        </div>
+                    `
+                },
+                tiktok: {
+                    title: 'TIKTOK // VIRAL METRICS HUD',
+                    width: 'w-[320px] sm:w-[360px]',
+                    content: `
+                        <div class="space-y-3">
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="p-2.5 rounded bg-cyan-950/40 border border-cyan-400/40">
+                                    <div class="font-mono-tech text-[10px] text-cyan-300">FOLLOWER</div>
+                                    <div class="font-orbitron font-bold text-xl text-white">11.030</div>
+                                </div>
+                                <div class="p-2.5 rounded bg-amber-950/30 border border-amber-400/40">
+                                    <div class="font-mono-tech text-[10px] text-amber-300">LIKE TOTALI</div>
+                                    <div class="font-orbitron font-bold text-xl text-amber-400">142.8K</div>
+                                </div>
+                            </div>
+                            <div class="p-2.5 rounded bg-slate-950/60 border border-cyan-500/25 font-mono-tech text-xs">
+                                <div class="text-cyan-300 mb-1">TREND CONTENUTI TECH:</div>
+                                <div class="text-emerald-300">▲ Clip "Monitor Touch 18.5" in tendenza (+340% share)</div>
+                            </div>
+                        </div>
+                    `
+                },
+                climate: {
+                    title: 'CONTROLLO AMBIENTE & TERMOSTATI',
+                    width: 'w-[330px] sm:w-[380px]',
+                    content: `
+                        <div class="space-y-2">
+                            <div class="font-mono-tech text-[10px] text-cyan-300 mb-1">REGOLAZIONE ZONALE PLANIMETRIA 3D</div>
+                            ${roomsData.map(r => `
+                                <div class="flex items-center justify-between p-2 rounded bg-cyan-950/45 border border-cyan-500/30">
+                                    <div>
+                                        <div class="font-orbitron text-xs font-bold text-white">${r.name}</div>
+                                        <div class="font-mono-tech text-[10px] text-cyan-400">PIANO ${r.floor}</div>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <button onclick="adjustRoomTemp('${r.id}', -0.5)" class="holo-btn w-7 h-7 rounded text-sm font-bold">-</button>
+                                        <span id="win-temp-${r.id}" class="font-orbitron text-sm font-bold text-amber-400 w-14 text-center">${r.temp.toFixed(1)}°C</span>
+                                        <button onclick="adjustRoomTemp('${r.id}', 0.5)" class="holo-btn w-7 h-7 rounded text-sm font-bold">+</button>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `
+                },
+                system: {
+                    title: 'DIAGNOSTICA CORE // MARK III',
+                    width: 'w-[320px] sm:w-[370px]',
+                    content: `
+                        <div class="space-y-2.5 font-mono-tech text-xs">
+                            <div class="flex justify-between border-b border-cyan-500/20 pb-1">
+                                <span class="text-cyan-300">ARCHITETTURA:</span>
+                                <span class="text-white">STARK NEURAL ENGINE v3.4</span>
+                            </div>
+                            <div class="flex justify-between border-b border-cyan-500/20 pb-1">
+                                <span class="text-cyan-300">DISPLAY HUD:</span>
+                                <span class="text-amber-400">MULTI-TOUCH 10 PUNTI ATTIVO</span>
+                            </div>
+                            <div class="flex justify-between border-b border-cyan-500/20 pb-1">
+                                <span class="text-cyan-300">RETE DOMOTICA:</span>
+                                <span class="text-emerald-400">ZIGBEE + MQTT (24 NODI)</span>
+                            </div>
+                            <div class="p-2 rounded bg-cyan-950/50 border border-cyan-500/30 text-[11px] text-cyan-200">
+                                Tutti i sottosistemi grafici WebGL e di sintesi vocale operano senza latenza.
+                            </div>
+                        </div>
+                    `
+                },
+                analytics: {
+                    title: 'ANALYTICS GLOBALE SOCIAL & AI',
+                    width: 'w-[330px] sm:w-[390px]',
+                    content: `
+                        <div class="space-y-3">
+                            <div class="p-2.5 rounded bg-cyan-950/50 border border-cyan-400/40 flex justify-between items-center">
+                                <div>
+                                    <div class="font-mono-tech text-[10px] text-cyan-300">AUDIENCE TOTALE AGGREGATA</div>
+                                    <div class="font-orbitron font-bold text-2xl text-amber-400 text-glow-gold">33.336</div>
+                                </div>
+                                <span class="px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 font-mono-tech text-xs border border-emerald-400/30">+15.8%</span>
+                            </div>
+                            <div class="space-y-1.5 font-mono-tech text-xs">
+                                <div>
+                                    <div class="flex justify-between text-[11px] mb-0.5"><span>INSTAGRAM (50.8%)</span><span>16.946</span></div>
+                                    <div class="w-full h-2 bg-slate-900 rounded overflow-hidden"><div class="bg-fuchsia-500 h-full w-[51%]"></div></div>
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-[11px] mb-0.5"><span>TIKTOK (33.1%)</span><span>11.030</span></div>
+                                    <div class="w-full h-2 bg-slate-900 rounded overflow-hidden"><div class="bg-cyan-400 h-full w-[33%]"></div></div>
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-[11px] mb-0.5"><span>YOUTUBE (16.1%)</span><span>5.360</span></div>
+                                    <div class="w-full h-2 bg-slate-900 rounded overflow-hidden"><div class="bg-rose-500 h-full w-[16%]"></div></div>
+                                </div>
+                            </div>
+                        </div>
+                    `
+                },
+                terminal: {
+                    title: 'NOTIFICHE & TERMINALE DI SISTEMA',
+                    width: 'w-[330px] sm:w-[410px]',
+                    content: `
+                        <div id="modal-terminal-feed" class="font-mono-tech text-xs space-y-1.5 max-h-52 overflow-y-auto bg-slate-950/80 p-2.5 rounded border border-cyan-500/30">
+                            ${document.getElementById('terminal-feed').innerHTML}
+                        </div>
+                    `
+                }
+            };
+
+            const cfg = configs[type];
+            if (!cfg) return;
+
+            topZIndex++;
+            const win = document.createElement('div');
+            win.className = `draggable-window pointer-events-auto ${cfg.width}`;
+            win.style.zIndex = topZIndex;
+
+            // Posizionamento iniziale centrato o sfalsato
+            const offset = Object.keys(openWindowsMap).length * 26;
+            const startX = customPos ? customPos.x : Math.max(16, Math.min(window.innerWidth - 350, (window.innerWidth / 2 - 180) + offset));
+            const startY = customPos ? customPos.y : Math.max(64, Math.min(window.innerHeight - 280, 95 + offset));
+            win.style.left = `${startX}px`;
+            win.style.top = `${startY}px`;
+
+            win.innerHTML = `
+                <div class="window-header flex items-center justify-between px-3 py-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#ffbe0b]"></span>
+                        <span class="font-orbitron text-[11px] font-bold tracking-wider text-cyan-200">${cfg.title}</span>
+                    </div>
+                    <button class="btn-close-win text-cyan-300 hover:text-rose-400 font-bold px-1.5 text-sm transition">✕</button>
+                </div>
+                <div class="p-3 text-cyan-100">
+                    ${cfg.content}
+                </div>
+            `;
+
+            // Porta in primo piano al click
+            win.addEventListener('pointerdown', () => {
+                topZIndex++;
+                win.style.zIndex = topZIndex;
+            });
+
+            // Chiusura finestra
+            win.querySelector('.btn-close-win').addEventListener('click', (e) => {
+                e.stopPropagation();
+                playTone('close');
+                win.remove();
+                delete openWindowsMap[type];
+                updateCloseAllBtn();
+            });
+
+            // Drag & Drop Multi-Touch / Mouse fluido
+            const header = win.querySelector('.window-header');
+            let draggingWin = false;
+            let dragOffset = { x: 0, y: 0 };
+
+            header.addEventListener('pointerdown', (e) => {
+                if (e.target.classList.contains('btn-close-win')) return;
+                draggingWin = true;
+                topZIndex++;
+                win.style.zIndex = topZIndex;
+                dragOffset.x = e.clientX - win.offsetLeft;
+                dragOffset.y = e.clientY - win.offsetTop;
+                header.setPointerCapture(e.pointerId);
+            });
+
+            header.addEventListener('pointermove', (e) => {
+                if (!draggingWin) return;
+                const nx = Math.max(4, Math.min(window.innerWidth - win.offsetWidth - 4, e.clientX - dragOffset.x));
+                const ny = Math.max(48, Math.min(window.innerHeight - win.offsetHeight - 28, e.clientY - dragOffset.y));
+                win.style.left = `${nx}px`;
+                win.style.top = `${ny}px`;
+            });
+
+            header.addEventListener('pointerup', (e) => {
+                draggingWin = false;
+                try { header.releasePointerCapture(e.pointerId); } catch (err) {}
+            });
+
+            layer.appendChild(win);
+            openWindowsMap[type] = win;
+            updateCloseAllBtn();
+        }
+
+        /* ==========================================================================
+           9. INIZIALIZZAZIONE AL CARICAMENTO DELLA PAGINA
+           ========================================================================== */
+        window.onload = function () {
+            renderDeviceSwitches();
+            addLog('Inizializzazione kernel J.A.R.V.I.S. Mark III...');
+            addLog('Sincronizzazione telemetria Social & Domotica completata.');
+            addLog('Modulo Olografico 3D pronto al controllo multi-touch.');
+
+            initThreeJS();
+            animate3D();
+        };
+    </script>
+</body>
+</html>
