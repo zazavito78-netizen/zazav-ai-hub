@@ -1,0 +1,1674 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GROK DESK • PBot-6 Polymarket Quant Terminal</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome for crisp icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        desk: {
+                            bg: '#F4F6F9',
+                            card: '#FFFFFF',
+                            border: '#E2E8F0',
+                            text: '#0F172A',
+                            muted: '#64748B',
+                            up: '#10B981',
+                            down: '#EF4444',
+                            accent: '#6366F1',
+                            cyan: '#06B6D4',
+                            amber: '#F59E0B'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom scrollbar for high-density quantitative terminal */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94A3B8;
+        }
+
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Subtle pulse animation for live status */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.85); opacity: 0.9; }
+            70% { transform: scale(1.6); opacity: 0; }
+            100% { transform: scale(1.6); opacity: 0; }
+        }
+        .live-dot::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            background-color: #10B981;
+            animation: pulse-ring 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+        }
+
+        /* Range slider styling */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #E2E8F0;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #0F172A;
+            border: 2px solid #FFFFFF;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+            margin-top: -5px;
+            transition: transform 0.1s;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+    </style>
+</head>
+<body class="bg-[#F4F6F9] text-slate-900 font-sans antialiased selection:bg-indigo-100 selection:text-indigo-900 overflow-x-hidden">
+
+    <!-- Toast Notification Container (No alert() used) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- TOP HEADER BAR -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+        <div class="max-w-[1920px] mx-auto px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            
+            <!-- Brand & Account Badge -->
+            <div class="flex items-center gap-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-mono font-extrabold text-sm shadow-sm">
+                        <i class="fa-solid fa-robot text-cyan-400"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-extrabold tracking-tight text-slate-900 text-sm sm:text-base">GROK DESK</span>
+                            <span class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded bg-slate-100 text-slate-700 border border-slate-200">v4.2 QUANT</span>
+                        </div>
+                        <div class="text-[10px] text-slate-500 font-mono flex items-center gap-1.5">
+                            <span>POLYMARKET CLOB</span>
+                            <span>•</span>
+                            <span class="font-bold text-indigo-600">ACC: PBot-6</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Status Pill -->
+                <div class="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200">
+                    <span class="relative flex h-2 w-2 live-dot">
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                    </span>
+                    <span id="engine-status-text" class="text-[11px] font-mono font-bold text-emerald-700">ALGO ATTIVO • 27 SETUP/H</span>
+                </div>
+            </div>
+
+            <!-- Center Live Market Ticker & Polymarket Odds -->
+            <div class="flex items-center gap-3 sm:gap-5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80">
+                <div>
+                    <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                        <i class="fa-brands fa-bitcoin text-amber-500"></i> BTC / USD SPOT
+                    </div>
+                    <div class="flex items-baseline gap-1.5">
+                        <span id="header-btc-price" class="font-mono font-extrabold text-base sm:text-lg text-slate-900 tabular-nums">$81,258.00</span>
+                        <span id="header-btc-change" class="font-mono text-xs font-bold text-emerald-600 tabular-nums">+1.42%</span>
+                    </div>
+                </div>
+
+                <div class="h-7 w-[1px] bg-slate-200"></div>
+
+                <!-- Polymarket Binary Odds -->
+                <div>
+                    <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">POLYMARKET 1H UP/DOWN</div>
+                    <div class="flex items-center gap-1.5 mt-0.5">
+                        <span id="header-up-odds" class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-xs tabular-nums">UP 64¢</span>
+                        <span id="header-down-odds" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-mono font-bold text-xs tabular-nums">DOWN 36¢</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Simulation Controls & Clock -->
+            <div class="flex items-center gap-2">
+                <!-- Speed / Play Controls -->
+                <div class="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
+                    <button id="btn-play-pause" onclick="toggleSimulation()" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-xs hover:bg-slate-50 transition flex items-center gap-1.5">
+                        <i id="play-pause-icon" class="fa-solid fa-pause text-amber-600"></i>
+                        <span id="play-pause-label">Pausa</span>
+                    </button>
+                    <button id="btn-speed" onclick="cycleSpeed()" class="px-2 py-1 rounded-md text-xs font-mono font-bold text-slate-600 hover:text-slate-900 transition" title="Velocità simulazione">
+                        1x
+                    </button>
+                    <button onclick="manualEvaluate()" class="px-2.5 py-1 rounded-md text-xs font-semibold text-indigo-700 hover:bg-indigo-50 transition flex items-center gap-1" title="Forza valutazione ciclo">
+                        <i class="fa-solid fa-bolt"></i>
+                        <span class="hidden md:inline">Scan</span>
+                    </button>
+                </div>
+
+                <!-- Real-time Clock -->
+                <div class="hidden xl:flex flex-col items-end font-mono bg-slate-900 text-white px-3 py-1 rounded-lg">
+                    <span id="live-clock" class="text-sm font-bold tracking-wider tabular-nums">14:45:50</span>
+                    <span class="text-[9px] text-slate-400">UTC / SYNC CLOB</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN DASHBOARD CONTAINER -->
+    <main class="max-w-[1920px] mx-auto p-2.5 sm:p-3 space-y-2.5">
+
+        <!-- ROW 1: AGENT PIPELINE & TOP KPI CARDS (7-Column Dense Strip) -->
+        <section class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+            
+            <!-- KPI 1: AGENT 1 - DIRECTION (AROON) -->
+            <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-2xs flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">1. DIREZIONE (AROON)</span>
+                    <span class="w-2 h-2 rounded-full bg-cyan-500"></span>
+                </div>
+                <div class="my-1 flex items-baseline justify-between font-mono">
+                    <div>
+                        <span class="text-[10px] text-slate-400">UP</span>
+                        <span id="kpi-aroon-up" class="text-sm font-extrabold text-emerald-600 tabular-nums">85.7</span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-slate-400">DN</span>
+                        <span id="kpi-aroon-down" class="text-sm font-extrabold text-rose-600 tabular-nums">21.4</span>
+                    </div>
+                </div>
+                <div id="kpi-direction-badge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-center">
+                    UP BIAS ATTIVO
+                </div>
+            </div>
+
+            <!-- KPI 2: AGENT 2 - STRENGTH (OSCILLATOR) -->
+            <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-2xs flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">2. FORZA (OSCILLATOR)</span>
+                    <span class="w-2 h-2 rounded-full bg-purple-500"></span>
+                </div>
+                <div class="my-1 flex items-baseline justify-between">
+                    <span id="kpi-oscillator" class="font-mono text-lg font-extrabold text-slate-900 tabular-nums">+64.3</span>
+                    <span id="kpi-osc-label" class="text-[10px] font-mono font-semibold text-emerald-600">FORTE</span>
+                </div>
+                <!-- Mini oscillator gauge bar -->
+                <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden flex items-center relative">
+                    <div class="w-1/2 h-full border-r border-slate-300 flex justify-end">
+                        <div id="osc-bar-neg" class="h-full bg-rose-500 transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <div class="w-1/2 h-full flex justify-start">
+                        <div id="osc-bar-pos" class="h-full bg-emerald-500 transition-all duration-300" style="width: 64%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KPI 3: AGENT 3 - NOISE FILTER -->
+            <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-2xs flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">3. FILTRO RUMORE</span>
+                    <span class="text-[10px] font-mono text-slate-400">TH: <span id="kpi-threshold-val">40</span></span>
+                </div>
+                <div class="my-1">
+                    <div id="kpi-filter-status" class="font-mono text-xs font-extrabold text-indigo-700 truncate">SEGNALE VALIDO</div>
+                    <div id="kpi-filter-sub" class="text-[10px] text-slate-500 truncate">Controllo trend chiaro</div>
+                </div>
+                <div class="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                    <div id="kpi-conviction-bar" class="bg-indigo-600 h-full transition-all duration-300" style="width: 78%"></div>
+                </div>
+            </div>
+
+            <!-- KPI 4: WIN RATE -->
+            <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-2xs flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">WIN RATE (PBot-6)</span>
+                    <i class="fa-solid fa-crosshairs text-emerald-500 text-xs"></i>
+                </div>
+                <div class="my-1 flex items-baseline gap-1.5">
+                    <span id="kpi-winrate" class="font-mono text-lg font-extrabold text-slate-900 tabular-nums">68.4%</span>
+                    <span class="text-[10px] font-mono text-emerald-600 font-bold">+2.1%</span>
+                </div>
+                <div class="text-[10px] font-mono text-slate-500 flex justify-between">
+                    <span>Trade: <b id="kpi-total-trades" class="text-slate-700">1,548</b></span>
+                    <span>Skip: <b id="kpi-skipped-trades" class="text-slate-700">412</b></span>
+                </div>
+            </div>
+
+            <!-- KPI 5: AVG TRADE -->
+            <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-2xs flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">AVG TRADE PNL</span>
+                    <i class="fa-solid fa-chart-line text-cyan-500 text-xs"></i>
+                </div>
+                <div class="my-1 flex items-baseline gap-1.5">
+                    <span id="kpi-avg-trade" class="font-mono text-lg font-extrabold text-emerald-600 tabular-nums">+$173.40</span>
+                </div>
+                <div class="text-[10px] font-mono text-slate-500">
+                    EV Positivo • Kelly 0.25x
+                </div>
+            </div>
+
+            <!-- KPI 6: 6M CUMULATIVE PNL (Video Highlight: $268,805) -->
+            <div class="bg-white rounded-xl border border-emerald-200 bg-gradient-to-br from-white to-emerald-50/40 p-2.5 shadow-2xs flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-800">PNL CUMULATIVO (177G)</span>
+                    <span class="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded text-[9px] font-mono font-bold">6 MESI</span>
+                </div>
+                <div class="my-1">
+                    <span id="kpi-cum-pnl" class="font-mono text-lg font-extrabold text-emerald-600 tabular-nums">+$268,805</span>
+                </div>
+                <div class="text-[10px] font-mono text-emerald-700 font-medium">
+                    Media ~$1,518 / giorno
+                </div>
+            </div>
+
+            <!-- KPI 7: PARAMETRI LIVE (Interactive Controls) -->
+            <div class="col-span-2 sm:col-span-4 lg:col-span-1 bg-slate-900 text-white rounded-xl p-2.5 shadow-2xs flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">TUNING ALGORITMO</span>
+                    <i class="fa-solid fa-sliders text-cyan-400 text-xs"></i>
+                </div>
+                <div class="space-y-1.5 mt-1">
+                    <div class="flex items-center justify-between text-[10px] font-mono">
+                        <span class="text-slate-400">Periodo N:</span>
+                        <div class="flex gap-1">
+                            <button onclick="setPeriodN(14)" id="btn-n-14" class="px-1.5 py-0.5 rounded bg-cyan-500 text-slate-950 font-bold">14</button>
+                            <button onclick="setPeriodN(25)" id="btn-n-25" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">25</button>
+                            <button onclick="setPeriodN(50)" id="btn-n-50" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">50</button>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[10px] font-mono text-slate-400 mb-0.5">
+                            <span>Soglia Filtro:</span>
+                            <span id="slider-threshold-display" class="text-cyan-400 font-bold">±40</span>
+                        </div>
+                        <input id="threshold-slider" type="range" min="10" max="80" step="5" value="40" oninput="updateThreshold(this.value)" class="w-full">
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- ROW 2: MAIN 3-COLUMN QUANTITATIVE WORKSPACE -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+
+            <!-- LEFT COLUMN (3 cols): AROON ENGINE BREAKDOWN + EQUITY CURVE -->
+            <div class="lg:col-span-3 flex flex-col gap-2.5">
+                
+                <!-- Card 1: Aroon Mathematical Engine & Live Formula -->
+                <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-sm bg-indigo-600"></span>
+                            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Motore Matematico Aroon</h2>
+                        </div>
+                        <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">N = <span id="formula-n-val">14</span></span>
+                    </div>
+
+                    <!-- Aroon Up Progress -->
+                    <div class="space-y-2.5">
+                        <div>
+                            <div class="flex justify-between text-xs font-mono mb-1">
+                                <span class="font-bold text-emerald-700">AROON UP</span>
+                                <span class="text-slate-500 text-[11px]">Max <span id="periods-since-high" class="font-bold text-slate-800">2</span> cicli fa</span>
+                                <span id="formula-aroon-up" class="font-extrabold text-emerald-600 tabular-nums">85.71</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div id="bar-aroon-up" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 85.7%"></div>
+                            </div>
+                            <div class="mt-1 text-[10px] font-mono text-slate-400 bg-slate-50 px-2 py-1 rounded border border-slate-100">
+                                100 × (<span class="n-placeholder">14</span> - <span id="psh-calc">2</span>) / <span class="n-placeholder">14</span>
+                            </div>
+                        </div>
+
+                        <!-- Aroon Down Progress -->
+                        <div>
+                            <div class="flex justify-between text-xs font-mono mb-1">
+                                <span class="font-bold text-rose-700">AROON DOWN</span>
+                                <span class="text-slate-500 text-[11px]">Min <span id="periods-since-low" class="font-bold text-slate-800">11</span> cicli fa</span>
+                                <span id="formula-aroon-down" class="font-extrabold text-rose-600 tabular-nums">21.43</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div id="bar-aroon-down" class="h-full bg-rose-500 rounded-full transition-all duration-300" style="width: 21.4%"></div>
+                            </div>
+                            <div class="mt-1 text-[10px] font-mono text-slate-400 bg-slate-50 px-2 py-1 rounded border border-slate-100">
+                                100 × (<span class="n-placeholder">14</span> - <span id="psl-calc">11</span>) / <span class="n-placeholder">14</span>
+                            </div>
+                        </div>
+
+                        <!-- Oscillator Formula Box -->
+                        <div class="p-2.5 rounded-lg bg-slate-900 text-white font-mono">
+                            <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+                                <span>AROON OSCILLATOR</span>
+                                <span>UP - DOWN</span>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs text-slate-300"><span id="osc-calc-up">85.7</span> - <span id="osc-calc-dn">21.4</span> =</span>
+                                <span id="formula-osc-result" class="text-base font-extrabold text-emerald-400 tabular-nums">+64.28</span>
+                            </div>
+                            <div id="osc-rule-explanation" class="mt-1.5 pt-1.5 border-t border-slate-800 text-[10px] text-cyan-300 leading-tight">
+                                <i class="fa-solid fa-circle-check mr-1"></i> Valore positivo forte &ge; soglia: Segnale UP confermato.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Market Shock Stress-Test Buttons -->
+                    <div class="mt-3 pt-2.5 border-t border-slate-100">
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Simulazione Stress Test Mercato</div>
+                        <div class="grid grid-cols-3 gap-1.5">
+                            <button onclick="injectMarketShock('PUMP')" class="py-1.5 px-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-mono text-[10px] font-bold transition flex items-center justify-center gap-1">
+                                <i class="fa-solid fa-arrow-trend-up"></i> Pump
+                            </button>
+                            <button onclick="injectMarketShock('DUMP')" class="py-1.5 px-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-mono text-[10px] font-bold transition flex items-center justify-center gap-1">
+                                <i class="fa-solid fa-arrow-trend-down"></i> Dump
+                            </button>
+                            <button onclick="injectMarketShock('CHOP')" class="py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-mono text-[10px] font-bold transition flex items-center justify-center gap-1">
+                                <i class="fa-solid fa-wave-square"></i> Choppy
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Card 2: Account Equity & Cumulative Curve -->
+                <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex-1 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">CAPITALE ACCOUNT PBot-6</span>
+                            <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono text-[10px] font-bold">USDC POLYGON</span>
+                        </div>
+                        <div class="mt-1 flex items-baseline gap-2">
+                            <span id="account-balance" class="font-mono text-2xl font-extrabold text-slate-900 tabular-nums">$273,593.00</span>
+                            <span class="font-mono text-xs font-bold text-emerald-600">+5,620%</span>
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">
+                            Capitale iniziale: <span class="font-mono font-semibold text-slate-700">$4,788.00</span>
+                        </div>
+                    </div>
+
+                    <!-- Equity Curve Canvas -->
+                    <div class="w-full h-32 my-2 relative">
+                        <canvas id="equityCanvas" class="w-full h-full block rounded-lg"></canvas>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-100 font-mono text-center">
+                        <div class="bg-slate-50 rounded p-1.5">
+                            <div class="text-[9px] text-slate-400">SHARPE</div>
+                            <div class="text-xs font-bold text-slate-800">3.84</div>
+                        </div>
+                        <div class="bg-slate-50 rounded p-1.5">
+                            <div class="text-[9px] text-slate-400">MAX DD</div>
+                            <div class="text-xs font-bold text-rose-600">-4.2%</div>
+                        </div>
+                        <div class="bg-slate-50 rounded p-1.5">
+                            <div class="text-[9px] text-slate-400">PROFIT F.</div>
+                            <div class="text-xs font-bold text-emerald-600">2.41</div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- CENTER COLUMN (6 cols): HERO GROK NEURAL CORE + LIVE BTC CHART -->
+            <div class="lg:col-span-6 flex flex-col gap-2.5">
+                
+                <!-- HERO VISUALIZATION: GROK QUANT MULTI-AGENT CORE -->
+                <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs relative overflow-hidden">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1 relative z-10">
+                        <div class="flex items-center gap-2">
+                            <span class="px-2 py-0.5 rounded-md bg-slate-900 text-cyan-400 font-mono text-[10px] font-bold">NEURAL CORE</span>
+                            <h2 class="text-xs sm:text-sm font-extrabold text-slate-800 tracking-tight">GROK MULTI-AGENT ORCHESTRATOR</h2>
+                        </div>
+                        <div id="core-decision-pill" class="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 font-mono text-[11px] font-bold text-emerald-700 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                            <span>ESECUZIONE: BUY UP ($250)</span>
+                        </div>
+                    </div>
+
+                    <!-- Interactive Canvas Container for Orbital Multi-Agent Network -->
+                    <div class="w-full h-[270px] sm:h-[300px] relative rounded-xl bg-gradient-to-b from-slate-50/70 via-white to-slate-50/90 border border-slate-100">
+                        <canvas id="neuralCoreCanvas" class="w-full h-full block cursor-pointer"></canvas>
+                        
+                        <!-- Floating Agent Telemetry Overlay (Updates when clicking nodes or auto) -->
+                        <div id="node-inspector" class="absolute bottom-2.5 left-2.5 right-2.5 sm:right-auto sm:w-72 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-lg p-2 shadow-sm pointer-events-none">
+                            <div class="flex items-center justify-between text-[10px] font-mono">
+                                <span id="inspector-title" class="font-extrabold text-indigo-600">AGENTE U • AROON UP SENSOR</span>
+                                <span id="inspector-badge" class="px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-bold">ATTIVO</span>
+                            </div>
+                            <p id="inspector-desc" class="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                                Rileva nuovi massimi relativi su BTC/USD negli ultimi N periodi. Spinge Aroon Up verso 100.
+                            </p>
+                        </div>
+
+                        <!-- Legend Badges -->
+                        <div class="hidden sm:flex flex-col gap-1 absolute top-2.5 right-2.5 text-[10px] font-mono bg-white/90 p-2 rounded-lg border border-slate-200/80">
+                            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> <b>U</b>: Aroon Up Bias</div>
+                            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> <b>D</b>: Aroon Down Bias</div>
+                            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span> <b>O</b>: Oscillator Strength</div>
+                            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> <b>F</b>: Noise Filter Gate</div>
+                            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-cyan-500"></span> <b>E</b>: Polymarket CLOB</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- LIVE BTC CANDLESTICK & SIGNAL EXECUTION CHART -->
+                <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex-1 flex flex-col">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-2">
+                            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">BTC/USD Action & Segnali Polymarket</h3>
+                            <span class="text-[10px] font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">TF: 1M LIVE</span>
+                        </div>
+                        <div class="flex items-center gap-3 text-[10px] font-mono">
+                            <span class="flex items-center gap-1 text-emerald-700 font-bold"><i class="fa-solid fa-caret-up text-emerald-500 text-sm"></i> BUY UP</span>
+                            <span class="flex items-center gap-1 text-rose-700 font-bold"><i class="fa-solid fa-caret-down text-rose-500 text-sm"></i> BUY DOWN</span>
+                            <span class="flex items-center gap-1 text-slate-500"><span class="w-2 h-2 rounded-full bg-slate-400"></span> SKIPPED</span>
+                        </div>
+                    </div>
+
+                    <div class="w-full h-[210px] sm:h-[235px] relative">
+                        <canvas id="priceChartCanvas" class="w-full h-full block"></canvas>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- RIGHT COLUMN (3 cols): LIVE EXECUTION LOG + POLYMARKET ORDERBOOK -->
+            <div class="lg:col-span-3 flex flex-col gap-2.5">
+                
+                <!-- Live Signal & Execution Feed -->
+                <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-col h-[340px]">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-2">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Log Segnali & Esecuzioni</h2>
+                        </div>
+                        <span id="feed-counter" class="text-[10px] font-mono font-bold text-slate-500">LIVE FEED</span>
+                    </div>
+
+                    <div id="execution-feed" class="flex-1 overflow-y-auto space-y-1.5 pr-1 font-mono text-[11px]">
+                        <!-- Populated dynamically by JS -->
+                    </div>
+                </div>
+
+                <!-- Polymarket Binary Market Orderbook & Depth -->
+                <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex-1 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-2">
+                            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Polymarket CLOB Book</h2>
+                            <span class="text-[10px] font-mono text-indigo-600 font-bold">BTC &gt; STRIKE</span>
+                        </div>
+
+                        <!-- Probability Bar -->
+                        <div class="mb-2.5">
+                            <div class="flex justify-between text-[11px] font-mono font-bold mb-1">
+                                <span class="text-emerald-600">YES (UP) <span id="ob-yes-pct">64%</span></span>
+                                <span class="text-rose-600">NO (DOWN) <span id="ob-no-pct">36%</span></span>
+                            </div>
+                            <div class="w-full h-2.5 rounded-full bg-rose-500 overflow-hidden flex">
+                                <div id="ob-prob-bar" class="bg-emerald-500 h-full transition-all duration-300" style="width: 64%"></div>
+                            </div>
+                        </div>
+
+                        <!-- Simulated Orderbook Rows -->
+                        <div class="space-y-1 font-mono text-[10px]" id="orderbook-rows">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+
+                    <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] font-mono text-slate-500">
+                        <span>Liquidità Pool: <b class="text-slate-800">$1,284,450</b></span>
+                        <span>Fee: <b class="text-emerald-600">0.00% Maker</b></span>
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- ROW 3: BOTTOM ANALYTICS (DISTRIBUTION, HEATMAP & TOP TRADES FROM VIDEO) -->
+        <section class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+            
+            <!-- Bottom Left (4 cols): Aroon Oscillator Profitability Distribution -->
+            <div class="md:col-span-4 bg-white rounded-xl border border-slate-200 p-3 shadow-2xs">
+                <div class="flex items-center justify-between mb-2">
+                    <div>
+                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Distribuzione Aroon Oscillator</h3>
+                        <p class="text-[10px] text-slate-500">Zona centrale grigia = Mercato piatto (Trade ignorati)</p>
+                    </div>
+                    <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">EDGE ZONE</span>
+                </div>
+                <div class="w-full h-36">
+                    <canvas id="distCanvas" class="w-full h-full block"></canvas>
+                </div>
+            </div>
+
+            <!-- Bottom Center (4 cols): Trade Outcome Matrix Heatmap -->
+            <div class="md:col-span-4 bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-2">
+                    <div>
+                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Matrice Esecuzioni (Ultimi 120 Cicli)</h3>
+                        <p class="text-[10px] text-slate-500">Frequenza ~27 setup/ora sui mercati BTC Up/Down</p>
+                    </div>
+                    <div class="flex items-center gap-2 text-[9px] font-mono">
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-emerald-500"></span>Win</span>
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-rose-500"></span>Loss</span>
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-slate-200"></span>Skip</span>
+                    </div>
+                </div>
+                
+                <!-- 15x8 Grid of blocks -->
+                <div id="heatmap-grid" class="grid grid-cols-15 gap-1 my-auto py-1" style="grid-template-columns: repeat(15, minmax(0, 1fr));">
+                    <!-- Populated dynamically -->
+                </div>
+
+                <div class="flex justify-between text-[10px] font-mono text-slate-500 pt-1 border-t border-slate-100">
+                    <span>Filtro Anti-Rumore: <b class="text-slate-800">26.6% scartati</b></span>
+                    <span>Accuracy Filtrata: <b class="text-emerald-600">68.4%</b></span>
+                </div>
+            </div>
+
+            <!-- Bottom Right (4 cols): Most Profitable Trades (Exact PBot-6 records from video) -->
+            <div class="md:col-span-4 bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-2">
+                    <div>
+                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Top Trade PBot-6 (Polymarket)</h3>
+                        <p class="text-[10px] text-slate-500">Posizioni ad alta convinzione (|Oscillator| &gt; 75)</p>
+                    </div>
+                    <span class="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">VERIFIED</span>
+                </div>
+
+                <div class="space-y-1.5 font-mono text-xs" id="top-trades-list">
+                    <div class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                        <div class="flex items-center gap-2">
+                            <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">BTC UP</span>
+                            <span class="text-slate-600">$2,796 &rarr; <b class="text-slate-900">$6,360</b></span>
+                        </div>
+                        <span class="font-extrabold text-emerald-600">+$3,564</span>
+                    </div>
+
+                    <div class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                        <div class="flex items-center gap-2">
+                            <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">BTC UP</span>
+                            <span class="text-slate-600">$1,630 &rarr; <b class="text-slate-900">$3,989</b></span>
+                        </div>
+                        <span class="font-extrabold text-emerald-600">+$2,359</span>
+                    </div>
+
+                    <div class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                        <div class="flex items-center gap-2">
+                            <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px]">BTC DN</span>
+                            <span class="text-slate-600">$1,300 &rarr; <b class="text-slate-900">$3,602</b></span>
+                        </div>
+                        <span class="font-extrabold text-emerald-600">+$2,302</span>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- JAVASCRIPT QUANTITATIVE ENGINE & VISUALIZATIONS -->
+    <script>
+        /**
+         * GROK DESK - Quantitative Trading Simulation Engine
+         * Implements the 3-stage Aroon algorithm described in the video:
+         * 1. Direction: Aroon Up = 100 * (N - Periods Since High) / N, Aroon Down = 100 * (N - Periods Since Low) / N
+         * 2. Strength: Aroon Oscillator = Aroon Up - Aroon Down
+         * 3. Filter: Trade only when |Aroon Oscillator| >= Threshold; skip choppy markets.
+         */
+
+        // --- GLOBAL STATE ---
+        const state = {
+            isRunning: true,
+            speedMultiplier: 1, // 1x, 3x, 6x
+            periodN: 14,
+            oscThreshold: 40,
+            btcPrice: 81258.00,
+            btcOpen24h: 80120.00,
+            cumPnL: 268805.00,
+            accountBalance: 273593.00,
+            totalTrades: 1548,
+            wonTrades: 1059,
+            skippedTrades: 412,
+            candles: [],       // Array of { time, open, high, low, close, signal: 'UP'|'DOWN'|'SKIP'|null }
+            equityHistory: [], // Array of balance points
+            heatmapCells: [],  // Array of 120 states: 'WIN', 'LOSS', 'SKIP'
+            aroonUp: 85.71,
+            aroonDown: 21.43,
+            oscillator: 64.28,
+            periodsSinceHigh: 2,
+            periodsSinceLow: 11,
+            activeDecision: 'UP', // 'UP', 'DOWN', 'SKIP'
+            selectedNode: 'U',
+            pulses: [],        // Visual energy pulses in Neural Core
+            tickCount: 0
+        };
+
+        // --- INITIAL DATA SEEDING ---
+        function initHistoricalData() {
+            let price = 80950.00;
+            const now = Date.now();
+            for (let i = 60; i >= 0; i--) {
+                const vol = (Math.random() - 0.47) * 65;
+                const open = price;
+                const close = Number((open + vol).toFixed(2));
+                const high = Number((Math.max(open, close) + Math.random() * 28).toFixed(2));
+                const low = Number((Math.min(open, close) - Math.random() * 28).toFixed(2));
+                
+                let sig = null;
+                if (i % 4 === 0) {
+                    sig = close > open ? 'UP' : (Math.random() > 0.35 ? 'DOWN' : 'SKIP');
+                }
+                state.candles.push({
+                    time: new Date(now - i * 60000),
+                    open, high, low, close,
+                    signal: sig
+                });
+                price = close;
+            }
+            state.btcPrice = price;
+
+            // Seed Equity Curve
+            let eq = 252000;
+            for (let i = 0; i < 50; i++) {
+                eq += (Math.random() - 0.28) * 950;
+                state.equityHistory.push(eq);
+            }
+            state.equityHistory.push(state.accountBalance);
+
+            // Seed Heatmap (120 cells)
+            for (let i = 0; i < 120; i++) {
+                const r = Math.random();
+                if (r < 0.27) state.heatmapCells.push('SKIP');
+                else if (r < 0.77) state.heatmapCells.push('WIN');
+                else state.heatmapCells.push('LOSS');
+            }
+
+            // Initial Aroon computation & initial logs
+            computeAroonMetrics(false);
+            for (let i = 0; i < 6; i++) {
+                addExecutionLogEntry(
+                    i === 0 ? 'BUY UP' : (i === 1 ? 'SKIPPED' : (i % 2 === 0 ? 'BUY UP' : 'BUY DOWN')),
+                    state.btcPrice - (i * 18),
+                    i === 1 ? 14.2 : (i % 2 === 0 ? 71.4 : -64.3),
+                    i === 1 ? 0 : (i % 3 === 0 ? 215.50 : -110.00),
+                    true
+                );
+            }
+        }
+
+        // --- CORE AROON QUANTITATIVE CALCULATION ---
+        function computeAroonMetrics(executeTrade = true) {
+            const N = state.periodN;
+            const recent = state.candles.slice(-N);
+            if (recent.length < 2) return;
+
+            let highestVal = -Infinity;
+            let lowestVal = Infinity;
+            let highestIdx = 0;
+            let lowestIdx = 0;
+
+            recent.forEach((c, idx) => {
+                if (c.high >= highestVal) {
+                    highestVal = c.high;
+                    highestIdx = idx;
+                }
+                if (c.low <= lowestVal) {
+                    lowestVal = c.low;
+                    lowestIdx = idx;
+                }
+            });
+
+            // Periods since highest high and lowest low (0 means current candle)
+            const periodsSinceHigh = (recent.length - 1) - highestIdx;
+            const periodsSinceLow = (recent.length - 1) - lowestIdx;
+
+            const aroonUp = Number((((N - periodsSinceHigh) / N) * 100).toFixed(2));
+            const aroonDown = Number((((N - periodsSinceLow) / N) * 100).toFixed(2));
+            const oscillator = Number((aroonUp - aroonDown).toFixed(2));
+
+            state.periodsSinceHigh = periodsSinceHigh;
+            state.periodsSinceLow = periodsSinceLow;
+            state.aroonUp = aroonUp;
+            state.aroonDown = aroonDown;
+            state.oscillator = oscillator;
+
+            // 3-Stage Decision Logic from Video:
+            // Direction + Strength + Filter
+            let decision = 'SKIP';
+            if (oscillator >= state.oscThreshold && aroonUp > aroonDown) {
+                decision = 'UP';
+            } else if (oscillator <= -state.oscThreshold && aroonDown > aroonUp) {
+                decision = 'DOWN';
+            } else {
+                decision = 'SKIP';
+            }
+            state.activeDecision = decision;
+
+            // Attach signal to latest candle
+            const latestCandle = state.candles[state.candles.length - 1];
+            latestCandle.signal = decision;
+
+            if (executeTrade) {
+                processDecisionExecution(decision, oscillator);
+            }
+
+            updateAllUI();
+        }
+
+        function processDecisionExecution(decision, oscillator) {
+            if (decision === 'SKIP') {
+                state.skippedTrades++;
+                state.heatmapCells.shift();
+                state.heatmapCells.push('SKIP');
+                addExecutionLogEntry('SKIPPED', state.btcPrice, oscillator, 0);
+                triggerNeuralPulse('F', '#94A3B8');
+                return;
+            }
+
+            // Simulate trade outcome (higher oscillator strength = higher win probability)
+            const strengthBonus = Math.min(0.18, (Math.abs(oscillator) - state.oscThreshold) / 350);
+            const winProb = 0.64 + strengthBonus;
+            const isWin = Math.random() < winProb;
+
+            const stake = 250;
+            // Polymarket binary payoff simulation
+            const pnl = isWin ? Number((stake * (0.62 + Math.random() * 0.25)).toFixed(2)) : -stake;
+
+            state.totalTrades++;
+            if (isWin) {
+                state.wonTrades++;
+                state.heatmapCells.shift();
+                state.heatmapCells.push('WIN');
+            } else {
+                state.heatmapCells.shift();
+                state.heatmapCells.push('LOSS');
+            }
+
+            state.cumPnL = Number((state.cumPnL + pnl).toFixed(2));
+            state.accountBalance = Number((state.accountBalance + pnl).toFixed(2));
+            state.equityHistory.push(state.accountBalance);
+            if (state.equityHistory.length > 60) state.equityHistory.shift();
+
+            const actionLabel = decision === 'UP' ? 'BUY UP' : 'BUY DOWN';
+            addExecutionLogEntry(actionLabel, state.btcPrice, oscillator, pnl);
+            triggerNeuralPulse(decision === 'UP' ? 'U' : 'D', decision === 'UP' ? '#10B981' : '#EF4444');
+        }
+
+        // --- MARKET TICK GENERATOR ---
+        function simulateMarketTick() {
+            state.tickCount++;
+            const lastCandle = state.candles[state.candles.length - 1];
+            
+            // Subtle drift + noise
+            const drift = Math.sin(state.tickCount / 14) * 12;
+            const change = (Math.random() - 0.49) * 34 + drift * 0.25;
+            const newClose = Number((lastCandle.close + change).toFixed(2));
+            
+            // Every 3 ticks, start a new candle; otherwise update current candle
+            if (state.tickCount % 3 === 0) {
+                const newCandle = {
+                    time: new Date(),
+                    open: lastCandle.close,
+                    high: Math.max(lastCandle.close, newClose) + Math.random() * 10,
+                    low: Math.min(lastCandle.close, newClose) - Math.random() * 10,
+                    close: newClose,
+                    signal: null
+                };
+                state.candles.push(newCandle);
+                if (state.candles.length > 65) state.candles.shift();
+                state.btcPrice = newClose;
+                computeAroonMetrics(true);
+            } else {
+                lastCandle.close = newClose;
+                lastCandle.high = Math.max(lastCandle.high, newClose);
+                lastCandle.low = Math.min(lastCandle.low, newClose);
+                state.btcPrice = newClose;
+                updatePriceHeaderOnly();
+                drawPriceChart();
+            }
+        }
+
+        // --- INJECT MARKET SHOCKS (Interactive Feature) ---
+        function injectMarketShock(type) {
+            const last = state.candles[state.candles.length - 1];
+            let base = last.close;
+
+            if (type === 'PUMP') {
+                for (let i = 0; i < 4; i++) {
+                    const step = 140 + Math.random() * 90;
+                    const c = {
+                        time: new Date(),
+                        open: base,
+                        high: base + step + 25,
+                        low: base - 10,
+                        close: Number((base + step).toFixed(2)),
+                        signal: null
+                    };
+                    state.candles.push(c);
+                    base = c.close;
+                }
+                showToast('Shock Iniettato: Rally BTC (+1.2%) • Aroon Up verso 100', 'emerald');
+            } else if (type === 'DUMP') {
+                for (let i = 0; i < 4; i++) {
+                    const step = 140 + Math.random() * 90;
+                    const c = {
+                        time: new Date(),
+                        open: base,
+                        high: base + 10,
+                        low: base - step - 25,
+                        close: Number((base - step).toFixed(2)),
+                        signal: null
+                    };
+                    state.candles.push(c);
+                    base = c.close;
+                }
+                showToast('Shock Iniettato: Sell-off BTC (-1.2%) • Aroon Down verso 100', 'rose');
+            } else if (type === 'CHOP') {
+                for (let i = 0; i < 6; i++) {
+                    const swing = (i % 2 === 0 ? 1 : -1) * 35;
+                    const c = {
+                        time: new Date(),
+                        open: base,
+                        high: base + 45,
+                        low: base - 45,
+                        close: Number((base + swing).toFixed(2)),
+                        signal: null
+                    };
+                    state.candles.push(c);
+                    base = c.close;
+                }
+                showToast('Mercato Laterale Iniettato • Filtro Anti-Rumore attiva SKIP', 'slate');
+            }
+
+            while (state.candles.length > 65) state.candles.shift();
+            state.btcPrice = base;
+            computeAroonMetrics(true);
+        }
+
+        // --- UI UPDATES ---
+        function formatCurrency(val) {
+            return val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function updatePriceHeaderOnly() {
+            document.getElementById('header-btc-price').textContent = '$' + formatCurrency(state.btcPrice);
+            const pct = ((state.btcPrice - state.btcOpen24h) / state.btcOpen24h) * 100;
+            const chgEl = document.getElementById('header-btc-change');
+            chgEl.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
+            chgEl.className = `font-mono text-xs font-bold tabular-nums ${pct >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+
+            // Polymarket dynamic odds derived from Oscillator
+            const upCents = Math.min(92, Math.max(8, Math.round(50 + state.oscillator * 0.35)));
+            const downCents = 100 - upCents;
+            document.getElementById('header-up-odds').textContent = `UP ${upCents}¢`;
+            document.getElementById('header-down-odds').textContent = `DOWN ${downCents}¢`;
+            document.getElementById('ob-yes-pct').textContent = `${upCents}%`;
+            document.getElementById('ob-no-pct').textContent = `${downCents}%`;
+            document.getElementById('ob-prob-bar').style.width = `${upCents}%`;
+            renderOrderbook(upCents);
+        }
+
+        function updateAllUI() {
+            updatePriceHeaderOnly();
+
+            // KPI 1: Aroon Direction
+            document.getElementById('kpi-aroon-up').textContent = state.aroonUp.toFixed(1);
+            document.getElementById('kpi-aroon-down').textContent = state.aroonDown.toFixed(1);
+            const dirBadge = document.getElementById('kpi-direction-badge');
+            if (state.aroonUp > state.aroonDown) {
+                dirBadge.textContent = 'UP BIAS ATTIVO';
+                dirBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-center';
+            } else if (state.aroonDown > state.aroonUp) {
+                dirBadge.textContent = 'DOWN BIAS ATTIVO';
+                dirBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-center';
+            } else {
+                dirBadge.textContent = 'EQUILIBRIO NEUTRO';
+                dirBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-center';
+            }
+
+            // KPI 2: Oscillator Strength
+            const oscEl = document.getElementById('kpi-oscillator');
+            const oscLabel = document.getElementById('kpi-osc-label');
+            oscEl.textContent = (state.oscillator >= 0 ? '+' : '') + state.oscillator.toFixed(1);
+            
+            if (state.oscillator >= state.oscThreshold) {
+                oscEl.className = 'font-mono text-lg font-extrabold text-emerald-600 tabular-nums';
+                oscLabel.textContent = 'UP DOMINANTE';
+                oscLabel.className = 'text-[10px] font-mono font-bold text-emerald-600';
+                document.getElementById('osc-bar-pos').style.width = `${Math.min(100, state.oscillator)}%`;
+                document.getElementById('osc-bar-neg').style.width = '0%';
+            } else if (state.oscillator <= -state.oscThreshold) {
+                oscEl.className = 'font-mono text-lg font-extrabold text-rose-600 tabular-nums';
+                oscLabel.textContent = 'DOWN DOMINANTE';
+                oscLabel.className = 'text-[10px] font-mono font-bold text-rose-600';
+                document.getElementById('osc-bar-neg').style.width = `${Math.min(100, Math.abs(state.oscillator))}%`;
+                document.getElementById('osc-bar-pos').style.width = '0%';
+            } else {
+                oscEl.className = 'font-mono text-lg font-extrabold text-slate-500 tabular-nums';
+                oscLabel.textContent = 'DEBOLE / CHOP';
+                oscLabel.className = 'text-[10px] font-mono font-bold text-slate-400';
+                if (state.oscillator >= 0) {
+                    document.getElementById('osc-bar-pos').style.width = `${state.oscillator}%`;
+                    document.getElementById('osc-bar-neg').style.width = '0%';
+                } else {
+                    document.getElementById('osc-bar-neg').style.width = `${Math.abs(state.oscillator)}%`;
+                    document.getElementById('osc-bar-pos').style.width = '0%';
+                }
+            }
+
+            // KPI 3: Noise Filter
+            const filterStatus = document.getElementById('kpi-filter-status');
+            const filterSub = document.getElementById('kpi-filter-sub');
+            const convBar = document.getElementById('kpi-conviction-bar');
+            const corePill = document.getElementById('core-decision-pill');
+
+            if (state.activeDecision === 'UP') {
+                filterStatus.textContent = 'SEGNALE UP VALIDO';
+                filterStatus.className = 'font-mono text-xs font-extrabold text-emerald-600 truncate';
+                filterSub.textContent = `Osc +${state.oscillator.toFixed(1)} ≥ +${state.oscThreshold}`;
+                convBar.className = 'bg-emerald-500 h-full transition-all duration-300';
+                convBar.style.width = `${Math.min(100, Math.abs(state.oscillator))}%`;
+
+                corePill.className = 'px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 font-mono text-[11px] font-bold text-emerald-700 flex items-center gap-1.5';
+                corePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>ESECUZIONE: BUY UP ($250)</span>`;
+            } else if (state.activeDecision === 'DOWN') {
+                filterStatus.textContent = 'SEGNALE DOWN VALIDO';
+                filterStatus.className = 'font-mono text-xs font-extrabold text-rose-600 truncate';
+                filterSub.textContent = `Osc ${state.oscillator.toFixed(1)} ≤ -${state.oscThreshold}`;
+                convBar.className = 'bg-rose-500 h-full transition-all duration-300';
+                convBar.style.width = `${Math.min(100, Math.abs(state.oscillator))}%`;
+
+                corePill.className = 'px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 font-mono text-[11px] font-bold text-rose-700 flex items-center gap-1.5';
+                corePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span><span>ESECUZIONE: BUY DOWN ($250)</span>`;
+            } else {
+                filterStatus.textContent = 'SKIPPED (NO CONTROL)';
+                filterStatus.className = 'font-mono text-xs font-extrabold text-amber-600 truncate';
+                filterSub.textContent = `|${state.oscillator.toFixed(1)}| < Soglia ${state.oscThreshold}`;
+                convBar.className = 'bg-amber-400 h-full transition-all duration-300';
+                convBar.style.width = `${Math.min(100, Math.abs(state.oscillator))}%`;
+
+                corePill.className = 'px-2.5 py-1 rounded-full bg-slate-100 border border-slate-300 font-mono text-[11px] font-bold text-slate-600 flex items-center gap-1.5';
+                corePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>FILTRO: SETUP IGNORATO</span>`;
+            }
+
+            // KPI 4, 5, 6
+            const winRate = ((state.wonTrades / state.totalTrades) * 100).toFixed(1);
+            document.getElementById('kpi-winrate').textContent = `${winRate}%`;
+            document.getElementById('kpi-total-trades').textContent = state.totalTrades.toLocaleString();
+            document.getElementById('kpi-skipped-trades').textContent = state.skippedTrades.toLocaleString();
+            document.getElementById('kpi-cum-pnl').textContent = `+$${Math.round(state.cumPnL).toLocaleString()}`;
+            document.getElementById('account-balance').textContent = `$${formatCurrency(state.accountBalance)}`;
+
+            // Left Column Formula Breakdown
+            document.getElementById('formula-n-val').textContent = state.periodN;
+            document.querySelectorAll('.n-placeholder').forEach(el => el.textContent = state.periodN);
+            document.getElementById('periods-since-high').textContent = state.periodsSinceHigh;
+            document.getElementById('periods-since-low').textContent = state.periodsSinceLow;
+            document.getElementById('psh-calc').textContent = state.periodsSinceHigh;
+            document.getElementById('psl-calc').textContent = state.periodsSinceLow;
+
+            document.getElementById('formula-aroon-up').textContent = state.aroonUp.toFixed(2);
+            document.getElementById('formula-aroon-down').textContent = state.aroonDown.toFixed(2);
+            document.getElementById('bar-aroon-up').style.width = `${state.aroonUp}%`;
+            document.getElementById('bar-aroon-down').style.width = `${state.aroonDown}%`;
+
+            document.getElementById('osc-calc-up').textContent = state.aroonUp.toFixed(1);
+            document.getElementById('osc-calc-dn').textContent = state.aroonDown.toFixed(1);
+            const oscResEl = document.getElementById('formula-osc-result');
+            oscResEl.textContent = (state.oscillator >= 0 ? '+' : '') + state.oscillator.toFixed(2);
+            oscResEl.className = `text-base font-extrabold tabular-nums ${
+                state.activeDecision === 'UP' ? 'text-emerald-400' : 
+                state.activeDecision === 'DOWN' ? 'text-rose-400' : 'text-amber-300'
+            }`;
+
+            const ruleExp = document.getElementById('osc-rule-explanation');
+            if (state.activeDecision === 'UP') {
+                ruleExp.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-400 mr-1"></i> Aroon Up dominante e Oscillator &ge; +${state.oscThreshold}: Acquisto contratto UP.`;
+            } else if (state.activeDecision === 'DOWN') {
+                ruleExp.innerHTML = `<i class="fa-solid fa-circle-check text-rose-400 mr-1"></i> Aroon Down dominante e Oscillator &le; -${state.oscThreshold}: Acquisto contratto DOWN.`;
+            } else {
+                ruleExp.innerHTML = `<i class="fa-solid fa-shield-halved text-amber-400 mr-1"></i> Nessuna direzione chiara (|Osc| &lt; ${state.oscThreshold}): Trade ignorato dal filtro.`;
+            }
+
+            // Redraw Charts & Heatmap
+            drawPriceChart();
+            drawEquityChart();
+            drawDistributionChart();
+            renderHeatmap();
+        }
+
+        function addExecutionLogEntry(action, price, osc, pnl, isInitial = false) {
+            const feed = document.getElementById('execution-feed');
+            const now = new Date();
+            const timeStr = now.toTimeString().split(' ')[0];
+
+            let badgeClass = 'bg-slate-100 text-slate-600 border-slate-200';
+            let pnlHtml = `<span class="text-slate-400">FILTERED</span>`;
+            
+            if (action === 'BUY UP') {
+                badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                pnlHtml = pnl >= 0 
+                    ? `<span class="text-emerald-600 font-bold">+$${pnl.toFixed(2)}</span>` 
+                    : `<span class="text-rose-600 font-bold">-$${Math.abs(pnl).toFixed(2)}</span>`;
+            } else if (action === 'BUY DOWN') {
+                badgeClass = 'bg-rose-50 text-rose-700 border-rose-200';
+                pnlHtml = pnl >= 0 
+                    ? `<span class="text-emerald-600 font-bold">+$${pnl.toFixed(2)}</span>` 
+                    : `<span class="text-rose-600 font-bold">-$${Math.abs(pnl).toFixed(2)}</span>`;
+            }
+
+            const row = document.createElement('div');
+            row.className = 'p-2 rounded-lg bg-slate-50/90 border border-slate-100 hover:border-slate-300 transition flex items-center justify-between gap-2';
+            row.innerHTML = `
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-[10px] text-slate-400">${timeStr}</span>
+                    <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${badgeClass}">${action}</span>
+                    <span class="text-slate-700 truncate">$${price.toLocaleString('en-US', {maximumFractionDigits: 0})}</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-[10px] text-slate-500">Osc:${osc >= 0 ? '+' : ''}${osc.toFixed(0)}</span>
+                    ${pnlHtml}
+                </div>
+            `;
+
+            feed.insertBefore(row, feed.firstChild);
+            if (feed.children.length > 35) {
+                feed.removeChild(feed.lastChild);
+            }
+        }
+
+        function renderOrderbook(upCents) {
+            const container = document.getElementById('orderbook-rows');
+            const levels = [
+                { side: 'ASK', price: Math.min(99, upCents + 2), size: (1420 + Math.floor(Math.random()*300)) },
+                { side: 'ASK', price: Math.min(98, upCents + 1), size: (890 + Math.floor(Math.random()*200)) },
+                { side: 'BID', price: Math.max(1, upCents - 1), size: (1150 + Math.floor(Math.random()*250)) },
+                { side: 'BID', price: Math.max(1, upCents - 2), size: (2340 + Math.floor(Math.random()*400)) },
+            ];
+
+            container.innerHTML = levels.map(l => {
+                const isAsk = l.side === 'ASK';
+                const barWidth = Math.min(100, Math.round((l.size / 3000) * 100));
+                return `
+                    <div class="relative flex items-center justify-between px-2 py-1 rounded overflow-hidden">
+                        <div class="absolute inset-y-0 right-0 ${isAsk ? 'bg-rose-100/70' : 'bg-emerald-100/70'}" style="width: ${barWidth}%"></div>
+                        <span class="relative z-10 font-bold ${isAsk ? 'text-rose-600' : 'text-emerald-600'}">${l.side} ${l.price}¢</span>
+                        <span class="relative z-10 text-slate-600">$${l.size.toLocaleString()}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderHeatmap() {
+            const grid = document.getElementById('heatmap-grid');
+            grid.innerHTML = state.heatmapCells.map(cell => {
+                let color = 'bg-slate-200';
+                if (cell === 'WIN') color = 'bg-emerald-500';
+                else if (cell === 'LOSS') color = 'bg-rose-500';
+                return `<div class="h-3 rounded-[2px] ${color} transition-colors duration-300" title="${cell}"></div>`;
+            }).join('');
+        }
+
+        // --- INTERACTIVE CONTROLS ---
+        function toggleSimulation() {
+            state.isRunning = !state.isRunning;
+            const icon = document.getElementById('play-pause-icon');
+            const label = document.getElementById('play-pause-label');
+            const statusText = document.getElementById('engine-status-text');
+
+            if (state.isRunning) {
+                icon.className = 'fa-solid fa-pause text-amber-600';
+                label.textContent = 'Pausa';
+                statusText.textContent = 'ALGO ATTIVO • 27 SETUP/H';
+                showToast('Motore Quantitativo Riavviato', 'emerald');
+            } else {
+                icon.className = 'fa-solid fa-play text-emerald-600';
+                label.textContent = 'Avvia';
+                statusText.textContent = 'SIMULAZIONE IN PAUSA';
+                showToast('Simulazione in Pausa', 'slate');
+            }
+        }
+
+        function cycleSpeed() {
+            const speeds = [1, 3, 6];
+            const nextIdx = (speeds.indexOf(state.speedMultiplier) + 1) % speeds.length;
+            state.speedMultiplier = speeds[nextIdx];
+            document.getElementById('btn-speed').textContent = `${state.speedMultiplier}x`;
+            resetSimulationInterval();
+            showToast(`Velocità simulazione impostata a ${state.speedMultiplier}x`, 'indigo');
+        }
+
+        function manualEvaluate() {
+            simulateMarketTick();
+            showToast('Scansione manuale Aroon completata', 'indigo');
+        }
+
+        function setPeriodN(n) {
+            state.periodN = n;
+            [14, 25, 50].forEach(val => {
+                const btn = document.getElementById(`btn-n-${val}`);
+                if (val === n) {
+                    btn.className = 'px-1.5 py-0.5 rounded bg-cyan-500 text-slate-950 font-bold';
+                } else {
+                    btn.className = 'px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700';
+                }
+            });
+            computeAroonMetrics(false);
+            showToast(`Finestra Lookback Aroon aggiornata a N = ${n}`, 'indigo');
+        }
+
+        function updateThreshold(val) {
+            state.oscThreshold = Number(val);
+            document.getElementById('slider-threshold-display').textContent = `±${val}`;
+            document.getElementById('kpi-threshold-val').textContent = val;
+            computeAroonMetrics(false);
+        }
+
+        function showToast(message, tone = 'slate') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                emerald: 'bg-slate-900 text-emerald-400 border-emerald-500/40',
+                rose: 'bg-slate-900 text-rose-400 border-rose-500/40',
+                indigo: 'bg-slate-900 text-cyan-400 border-cyan-500/40',
+                slate: 'bg-slate-900 text-slate-200 border-slate-700'
+            };
+            toast.className = `px-3.5 py-2 rounded-lg border shadow-lg font-mono text-xs flex items-center gap-2 transition-all duration-300 ${colors[tone] || colors.slate}`;
+            toast.innerHTML = `<i class="fa-solid fa-terminal text-[10px]"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
+        }
+
+        // --- CANVAS 1: HERO GROK MULTI-AGENT NEURAL CORE (Inspired by video's center orbital graphic) ---
+        const agentNodes = [
+            { id: 'U', label: 'U', name: 'AGENTE U • AROON UP SENSOR', angle: -Math.PI * 0.75, color: '#10B981', desc: 'Misura quanto recentemente è apparso il massimo a N periodi: 100 × (N - PSH) / N.' },
+            { id: 'D', label: 'D', name: 'AGENTE D • AROON DOWN SENSOR', angle: -Math.PI * 0.25, color: '#EF4444', desc: 'Misura quanto recentemente è apparso il minimo a N periodi: 100 × (N - PSL) / N.' },
+            { id: 'O', label: 'O', name: 'AGENTE O • OSCILLATOR ENGINE', angle: 0, color: '#8B5CF6', desc: 'Calcola la dominanza netta del trend: Aroon Up - Aroon Down (-100 a +100).' },
+            { id: 'F', label: 'F', name: 'AGENTE F • ANTI-NOISE FILTER', angle: Math.PI * 0.35, color: '#F59E0B', desc: 'Scarta i falsi segnali quando |Oscillator| < Soglia e il mercato è laterale.' },
+            { id: 'E', label: 'E', name: 'AGENTE E • POLYMARKET CLOB', angle: Math.PI * 0.75, color: '#06B6D4', desc: 'Invia ordini limite/mercato su contratti binari Bitcoin Up/Down su Polygon.' },
+            { id: 'R', label: 'R', name: 'AGENTE R • KELLY RISK GUARD', angle: Math.PI, color: '#EC4899', desc: 'Gestisce la size dinamica ($250 base) e protegge il drawdown dell’account PBot-6.' }
+        ];
+
+        function triggerNeuralPulse(nodeId, color) {
+            const node = agentNodes.find(n => n.id === nodeId) || agentNodes[0];
+            state.pulses.push({
+                fromAngle: node.angle,
+                progress: 0,
+                color: color
+            });
+        }
+
+        let coreAnimAngle = 0;
+        function drawNeuralCore() {
+            const canvas = document.getElementById('neuralCoreCanvas');
+            if (!canvas) return;
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            if (canvas.width !== rect.width * dpr || canvas.height !== rect.height * dpr) {
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+            }
+            const ctx = canvas.getContext('2d');
+            ctx.save();
+            ctx.scale(dpr, dpr);
+
+            const w = rect.width;
+            const h = rect.height;
+            const cx = w * 0.52;
+            const cy = h * 0.48;
+            const baseRadius = Math.min(w, h) * 0.34;
+
+            ctx.clearRect(0, 0, w, h);
+            coreAnimAngle += 0.012;
+
+            // 1. Multi-colored swirling neural filaments (matching the video's colorful ring streams)
+            const ringColors = ['#10B981', '#06B6D4', '#8B5CF6', '#F59E0B', '#EF4444', '#EC4899'];
+            ringColors.forEach((col, idx) => {
+                ctx.beginPath();
+                const rOffset = (idx - 2.5) * 4.5;
+                for (let a = 0; a <= Math.PI * 2 + 0.1; a += 0.08) {
+                    const wave = Math.sin(a * 3 + coreAnimAngle * (idx % 2 === 0 ? 1.5 : -1.2) + idx) * 6;
+                    const rx = (baseRadius * 1.18 + rOffset + wave) * Math.cos(a);
+                    const ry = (baseRadius * 0.86 + rOffset + wave * 0.7) * Math.sin(a);
+                    if (a === 0) ctx.moveTo(cx + rx, cy + ry);
+                    else ctx.lineTo(cx + rx, cy + ry);
+                }
+                ctx.strokeStyle = col + '44';
+                ctx.lineWidth = 2.2;
+                ctx.stroke();
+            });
+
+            // 2. Synaptic lines connecting each orbiting agent node to the central GROK core
+            agentNodes.forEach((node) => {
+                const nx = cx + Math.cos(node.angle) * (baseRadius * 1.18);
+                const ny = cy + Math.sin(node.angle) * (baseRadius * 0.86);
+                node._x = nx;
+                node._y = ny;
+
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.lineTo(nx, ny);
+                ctx.strokeStyle = state.selectedNode === node.id ? node.color : '#CBD5E1';
+                ctx.lineWidth = state.selectedNode === node.id ? 2.5 : 1.2;
+                ctx.setLineDash([4, 4]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            });
+
+            // 3. Animated Energy Pulses traveling from nodes to GROK center
+            for (let i = state.pulses.length - 1; i >= 0; i--) {
+                const p = state.pulses[i];
+                p.progress += 0.035;
+                if (p.progress >= 1) {
+                    state.pulses.splice(i, 1);
+                    continue;
+                }
+                const sx = cx + Math.cos(p.fromAngle) * (baseRadius * 1.18);
+                const sy = cy + Math.sin(p.fromAngle) * (baseRadius * 0.86);
+                const px = sx + (cx - sx) * p.progress;
+                const py = sy + (cy - sy) * p.progress;
+
+                ctx.beginPath();
+                ctx.arc(px, py, 5, 0, Math.PI * 2);
+                ctx.fillStyle = p.color;
+                ctx.fill();
+            }
+
+            // 4. Central GROK Robot Core (Cute glowing white/slate quant orb with eyes like in video)
+            const glowColor = state.activeDecision === 'UP' ? 'rgba(16, 185, 129, 0.25)' :
+                              state.activeDecision === 'DOWN' ? 'rgba(239, 68, 68, 0.25)' : 'rgba(99, 102, 241, 0.18)';
+            
+            const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, 52);
+            grad.addColorStop(0, '#FFFFFF');
+            grad.addColorStop(0.7, '#F8FAFC');
+            grad.addColorStop(1, glowColor);
+
+            ctx.beginPath();
+            ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+            ctx.fillStyle = grad;
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = state.activeDecision === 'UP' ? '#10B981' : (state.activeDecision === 'DOWN' ? '#EF4444' : '#6366F1');
+            ctx.stroke();
+
+            // Robot Visor & Eyes inside Center Core
+            ctx.fillStyle = '#0F172A';
+            ctx.beginPath();
+            ctx.roundRect(cx - 20, cy - 11, 40, 20, 10);
+            ctx.fill();
+
+            // Glowing Cyan/Green/Red Eyes
+            const eyeColor = state.activeDecision === 'UP' ? '#34D399' : (state.activeDecision === 'DOWN' ? '#F87171' : '#38BDF8');
+            ctx.fillStyle = eyeColor;
+            ctx.beginPath();
+            ctx.roundRect(cx - 11, cy - 6, 6, 10, 3);
+            ctx.roundRect(cx + 5, cy - 6, 6, 10, 3);
+            ctx.fill();
+
+            // Core Sub-label
+            ctx.fillStyle = '#475569';
+            ctx.font = '700 9px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('GROK CORE', cx, cy + 23);
+
+            // 5. Draw Orbiting Agent Nodes (U, D, O, F, E, R)
+            agentNodes.forEach((node) => {
+                const isSelected = state.selectedNode === node.id;
+                const r = isSelected ? 19 : 16;
+
+                // Outer shadow ring
+                ctx.beginPath();
+                ctx.arc(node._x, node._y, r + 3, 0, Math.PI * 2);
+                ctx.fillStyle = node.color + '25';
+                ctx.fill();
+
+                // Main colored badge circle
+                ctx.beginPath();
+                ctx.arc(node._x, node._y, r, 0, Math.PI * 2);
+                ctx.fillStyle = node.color;
+                ctx.fill();
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.stroke();
+
+                // Node Letter
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = '800 12px "JetBrains Mono", monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(node.label, node._x, node._y + 0.5);
+            });
+
+            ctx.restore();
+            requestAnimationFrame(drawNeuralCore);
+        }
+
+        // Click interaction on Neural Core Canvas to inspect agents
+        document.getElementById('neuralCoreCanvas').addEventListener('click', (e) => {
+            const rect = e.target.getBoundingClientRect();
+            const mx = e.clientX - rect.left;
+            const my = e.clientY - rect.top;
+
+            for (const node of agentNodes) {
+                if (node._x && Math.hypot(mx - node._x, my - node._y) <= 24) {
+                    state.selectedNode = node.id;
+                    document.getElementById('inspector-title').textContent = node.name;
+                    document.getElementById('inspector-desc').textContent = node.desc;
+                    triggerNeuralPulse(node.id, node.color);
+                    break;
+                }
+            }
+        });
+
+        // --- CANVAS 2: LIVE BTC CANDLESTICK & SIGNAL CHART ---
+        function drawPriceChart() {
+            const canvas = document.getElementById('priceChartCanvas');
+            if (!canvas) return;
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            const ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+
+            const w = rect.width;
+            const h = rect.height;
+            const padLeft = 10;
+            const padRight = 56;
+            const padTop = 16;
+            const padBottom = 20;
+            const plotW = w - padLeft - padRight;
+            const plotH = h - padTop - padBottom;
+
+            ctx.clearRect(0, 0, w, h);
+
+            const data = state.candles.slice(-45);
+            if (data.length === 0) return;
+
+            let minP = Infinity;
+            let maxP = -Infinity;
+            data.forEach(c => {
+                if (c.low < minP) minP = c.low;
+                if (c.high > maxP) maxP = c.high;
+            });
+            const margin = (maxP - minP) * 0.12 || 20;
+            minP -= margin;
+            maxP += margin;
+
+            const priceToY = (p) => padTop + plotH - ((p - minP) / (maxP - minP)) * plotH;
+
+            // Horizontal Gridlines & Price Axis
+            ctx.strokeStyle = '#F1F5F9';
+            ctx.lineWidth = 1;
+            ctx.font = '10px "JetBrains Mono", monospace';
+            ctx.fillStyle = '#64748B';
+            ctx.textAlign = 'left';
+
+            for (let i = 0; i <= 4; i++) {
+                const p = minP + ((maxP - minP) / 4) * i;
+                const y = priceToY(p);
+                ctx.beginPath();
+                ctx.moveTo(padLeft, y);
+                ctx.lineTo(w - padRight, y);
+                ctx.stroke();
+                ctx.fillText(p.toFixed(0), w - padRight + 6, y + 3);
+            }
+
+            // Rolling N-Period High/Low Channel Shaded Zone
+            const lookbackSlice = data.slice(-state.periodN);
+            const chHigh = Math.max(...lookbackSlice.map(c => c.high));
+            const chLow = Math.min(...lookbackSlice.map(c => c.low));
+            const chStartX = padLeft + Math.max(0, (data.length - state.periodN)) * (plotW / data.length);
+
+            ctx.fillStyle = 'rgba(99, 102, 241, 0.06)';
+            ctx.fillRect(chStartX, priceToY(chHigh), (w - padRight) - chStartX, priceToY(chLow) - priceToY(chHigh));
+
+            // Draw Candlesticks & Aroon Trade Markers
+            const stepX = plotW / data.length;
+            const candleW = Math.max(3, stepX * 0.58);
+
+            data.forEach((c, idx) => {
+                const x = padLeft + idx * stepX + stepX / 2;
+                const isBull = c.close >= c.open;
+                const color = isBull ? '#10B981' : '#EF4444';
+
+                // Wick
+                ctx.beginPath();
+                ctx.moveTo(x, priceToY(c.high));
+                ctx.lineTo(x, priceToY(c.low));
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+
+                // Body
+                const yOpen = priceToY(c.open);
+                const yClose = priceToY(c.close);
+                const bodyH = Math.max(2, Math.abs(yClose - yOpen));
+                ctx.fillStyle = color;
+                ctx.fillRect(x - candleW / 2, Math.min(yOpen, yClose), candleW, bodyH);
+
+                // Signal Marker (UP Arrow, DOWN Arrow, SKIP Dot)
+                if (c.signal === 'UP') {
+                    const my = priceToY(c.low) + 10;
+                    ctx.fillStyle = '#10B981';
+                    ctx.beginPath();
+                    ctx.moveTo(x, my - 5);
+                    ctx.lineTo(x - 4, my + 2);
+                    ctx.lineTo(x + 4, my + 2);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (c.signal === 'DOWN') {
+                    const my = priceToY(c.high) - 10;
+                    ctx.fillStyle = '#EF4444';
+                    ctx.beginPath();
+                    ctx.moveTo(x, my + 5);
+                    ctx.lineTo(x - 4, my - 2);
+                    ctx.lineTo(x + 4, my - 2);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (c.signal === 'SKIP') {
+                    ctx.fillStyle = '#94A3B8';
+                    ctx.beginPath();
+                    ctx.arc(x, priceToY(c.high) - 6, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+
+            // Current Live Price Dashed Line & Tag
+            const curY = priceToY(state.btcPrice);
+            ctx.beginPath();
+            ctx.setLineDash([3, 3]);
+            ctx.moveTo(padLeft, curY);
+            ctx.lineTo(w - padRight, curY);
+            ctx.strokeStyle = '#0F172A';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = '#0F172A';
+            ctx.fillRect(w - padRight + 2, curY - 8, 52, 16);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 9px "JetBrains Mono", monospace';
+            ctx.fillText(state.btcPrice.toFixed(0), w - padRight + 6, curY + 3);
+        }
+
+        // --- CANVAS 3: ACCOUNT EQUITY SPARKLINE AREA CHART ---
+        function drawEquityChart() {
+            const canvas = document.getElementById('equityCanvas');
+            if (!canvas) return;
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            const ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+
+            const w = rect.width;
+            const h = rect.height;
+            ctx.clearRect(0, 0, w, h);
+
+            const pts = state.equityHistory;
+            if (pts.length < 2) return;
+
+            const minV = Math.min(...pts) * 0.995;
+            const maxV = Math.max(...pts) * 1.005;
+
+            const getX = (i) => (i / (pts.length - 1)) * w;
+            const getY = (v) => h - 8 - ((v - minV) / (maxV - minV)) * (h - 16);
+
+            const grad = ctx.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0, 'rgba(16, 185, 129, 0.28)');
+            grad.addColorStop(1, 'rgba(16, 185, 129, 0.0)');
+
+            ctx.beginPath();
+            ctx.moveTo(0, h);
+            pts.forEach((v, i) => ctx.lineTo(getX(i), getY(v)));
+            ctx.lineTo(w, h);
+            ctx.closePath();
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            ctx.beginPath();
+            pts.forEach((v, i) => {
+                if (i === 0) ctx.moveTo(getX(i), getY(v));
+                else ctx.lineTo(getX(i), getY(v));
+            });
+            ctx.strokeStyle = '#10B981';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        // --- CANVAS 4: AROON OSCILLATOR BELL DISTRIBUTION (Matches video bottom histogram) ---
+        function drawDistributionChart() {
+            const canvas = document.getElementById('distCanvas');
+            if (!canvas) return;
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            const ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+
+            const w = rect.width;
+            const h = rect.height;
+            ctx.clearRect(0, 0, w, h);
+
+            const bins = 21; // -100 to +100 step 10
+            const barW = (w - 20) / bins;
+
+            for (let i = 0; i < bins; i++) {
+                const oscVal = -100 + i * 10;
+                // Bell-like curve peaking near edges for strong trend setups
+                const norm = oscVal / 55;
+                const heightFactor = Math.exp(-0.5 * norm * norm) * 0.78 + 0.15;
+                const bh = (h - 24) * heightFactor;
+                const bx = 10 + i * barW;
+                const by = h - 16 - bh;
+
+                let color = '#CBD5E1'; // Filtered out (chop zone)
+                if (oscVal <= -state.oscThreshold) color = '#EF4444';
+                else if (oscVal >= state.oscThreshold) color = '#10B981';
+
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                ctx.roundRect(bx + 1, by, Math.max(2, barW - 2), bh, [3, 3, 0, 0]);
+                ctx.fill();
+            }
+
+            // Current Oscillator Marker Line
+            const curRatio = (state.oscillator + 100) / 200;
+            const curX = 10 + curRatio * (w - 20);
+            ctx.beginPath();
+            ctx.moveTo(curX, 4);
+            ctx.lineTo(curX, h - 16);
+            ctx.strokeStyle = '#0F172A';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Axis labels
+            ctx.fillStyle = '#64748B';
+            ctx.font = '9px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('-100 (DOWN)', 10, h - 4);
+            ctx.textAlign = 'center';
+            ctx.fillText('0 (SKIP)', w / 2, h - 4);
+            ctx.textAlign = 'right';
+            ctx.fillText('+100 (UP)', w - 10, h - 4);
+        }
+
+        // --- CLOCK & TIMERS ---
+        function updateClock() {
+            const now = new Date();
+            const el = document.getElementById('live-clock');
+            if (el) el.textContent = now.toTimeString().split(' ')[0];
+        }
+
+        let simTimer = null;
+        function resetSimulationInterval() {
+            if (simTimer) clearInterval(simTimer);
+            const intervalMs = Math.round(1400 / state.speedMultiplier);
+            simTimer = setInterval(() => {
+                if (state.isRunning) simulateMarketTick();
+            }, intervalMs);
+        }
+
+        // --- BOOTSTRAP ON LOAD ---
+        window.addEventListener('load', () => {
+            initHistoricalData();
+            updateAllUI();
+            drawNeuralCore();
+            updateClock();
+            setInterval(updateClock, 1000);
+            resetSimulationInterval();
+        });
+
+        window.addEventListener('resize', () => {
+            drawPriceChart();
+            drawEquityChart();
+            drawDistributionChart();
+        });
+    </script>
+</body>
+</html>
